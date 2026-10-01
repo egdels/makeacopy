@@ -114,6 +114,7 @@ public final class OcrOptionsPanel {
 
   /** Shows the saved OCR options. */
   public void bind(@NonNull Context ctx) {
+    pickedLanguage = null;
     boolean ocrAutoRotateApply = false;
     // Detection at 1920 px: on by default.
     boolean paddleBest = true;

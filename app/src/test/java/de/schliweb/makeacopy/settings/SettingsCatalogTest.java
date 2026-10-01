@@ -87,6 +87,55 @@ public class SettingsCatalogTest {
   }
 
   @Test
+  public void deviceSettingsAreTheOnesTiedToThisDevice() {
+    Set<String> device = new TreeSet<>();
+    for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
+      if (s.scope() == SettingsCatalog.Scope.DEVICE) device.add(s.prefsFile() + "/" + s.key());
+    }
+    assertEquals(
+        new TreeSet<>(
+            Set.of(
+                "export_options/accessibility_mode",
+                "export_options/active_profile_id",
+                "export_options/protect_screen_content",
+                "app_language/tag")),
+        device);
+  }
+
+  @Test
+  public void theInboxFolderIsTheOnlyDeviceBoundSetting() {
+    Set<String> bound = new TreeSet<>();
+    for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
+      if (s.deviceBound()) bound.add(s.prefsFile() + "/" + s.key());
+    }
+    assertEquals(Set.of("export_locations/inbox_uri"), bound);
+    assertEquals(
+        SettingsCatalog.Scope.PROFILE,
+        SettingsCatalog.find(SettingsCatalog.PREFS_LOCATIONS, "inbox_uri").scope());
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void aDeviceSettingCannotBeDeviceBound() {
+    new SettingsCatalog.Setting(
+        SettingsCatalog.PREFS_MAIN,
+        "x",
+        SettingsCatalog.Type.BOOLEAN,
+        false,
+        SettingsCatalog.Group.APP,
+        SettingsCatalog.Scope.DEVICE,
+        true);
+  }
+
+  @Test
+  public void profileSettingsAreAllTheOthers() {
+    int device = 0;
+    for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
+      if (s.scope() == SettingsCatalog.Scope.DEVICE) device++;
+    }
+    assertEquals(SettingsCatalog.ALL.size() - device, SettingsCatalog.profileSettings().size());
+  }
+
+  @Test
   public void everyPreferenceKeyInTheSourcesIsCatalogued() throws IOException {
     Map<String, String> found = preferenceKeysInSources();
     Set<String> known = new HashSet<>(SettingsCatalog.TRANSIENT_KEYS);

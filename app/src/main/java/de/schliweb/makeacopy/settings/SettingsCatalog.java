@@ -38,6 +38,9 @@ public final class SettingsCatalog {
   /** Picked folders and files; excluded from backups, see ExportPrefsHelper.PREFS_LOCATIONS. */
   public static final String PREFS_LOCATIONS = "export_locations";
 
+  /** The id of the active settings profile, in {@link #PREFS_MAIN}. */
+  public static final String PREF_ACTIVE_PROFILE_ID = "active_profile_id";
+
   /** Sections of the options dialog, in display order. */
   public enum Group {
     SCAN,
@@ -57,15 +60,55 @@ public final class SettingsCatalog {
   }
 
   /**
+   * Whether a setting belongs to a settings profile. {@code PROFILE} settings travel with a
+   * profile; {@code DEVICE} settings describe this device or installation (the app language,
+   * accessibility mode, which profile is active) and are never captured.
+   */
+  public enum Scope {
+    PROFILE,
+    DEVICE
+  }
+
+  /**
    * One setting. {@code defaultValue} is the value the reading code assumes when the key is absent;
    * {@code null} means "no value" (for example: system default, nothing chosen yet). Enum-typed
    * settings are stored by name and listed here with the name as a string.
+   *
+   * <p>A {@code deviceBound} setting is part of a profile but means nothing on another device: it
+   * is stored with the profile and switches with it, but is left out of an exported file and
+   * ignored on import.
    */
-  public record Setting(String prefsFile, String key, Type type, Object defaultValue, Group group) {
+  public record Setting(
+      String prefsFile,
+      String key,
+      Type type,
+      Object defaultValue,
+      Group group,
+      Scope scope,
+      boolean deviceBound) {
     public Setting {
-      if (prefsFile == null || key == null || type == null || group == null) {
-        throw new IllegalArgumentException("prefsFile, key, type and group are required");
+      if (prefsFile == null || key == null || type == null || group == null || scope == null) {
+        throw new IllegalArgumentException("prefsFile, key, type, group and scope are required");
       }
+      if (deviceBound && scope != Scope.PROFILE) {
+        throw new IllegalArgumentException("only a profile setting can be device-bound");
+      }
+    }
+
+    public Setting(
+        String prefsFile, String key, Type type, Object defaultValue, Group group, Scope scope) {
+      this(prefsFile, key, type, defaultValue, group, scope, false);
+    }
+
+    /** A setting whose scope follows its group: the App group is per device, all others travel. */
+    public Setting(String prefsFile, String key, Type type, Object defaultValue, Group group) {
+      this(
+          prefsFile,
+          key,
+          type,
+          defaultValue,
+          group,
+          group == Group.APP ? Scope.DEVICE : Scope.PROFILE);
     }
   }
 
@@ -105,7 +148,9 @@ public final class SettingsCatalog {
           str("page_format", "FIT_TO_IMAGE", Group.EXPORT), // PageFormat
           str("pdf_preset", null, Group.EXPORT), // PdfQualityPreset; null = by page count
           bool("inbox_enabled", false, Group.EXPORT), // behind FeatureFlags.isInboxModeEnabled
-          new Setting(PREFS_LOCATIONS, "inbox_uri", Type.STRING, null, Group.EXPORT),
+          // A storage permission of this device: switches with the profile, never exported
+          new Setting(
+              PREFS_LOCATIONS, "inbox_uri", Type.STRING, null, Group.EXPORT, Scope.PROFILE, true),
           str("inbox_filename_template", "date_scan", Group.EXPORT),
           bool("inbox_auto_new_scan", false, Group.EXPORT),
           // Crop
@@ -123,7 +168,8 @@ public final class SettingsCatalog {
           // App
           bool("accessibility_mode", false, Group.APP),
           bool("protect_screen_content", false, Group.APP),
-          new Setting(PREFS_LANGUAGE, "tag", Type.STRING, "", Group.APP)); // "" = system default
+          new Setting(PREFS_LANGUAGE, "tag", Type.STRING, "", Group.APP), // "" = system default
+          str(PREF_ACTIVE_PROFILE_ID, null, Group.APP)); // null = no profile active
 
   /**
    * Keys that live in the same preference files but are runtime state or legacy values, not
@@ -156,6 +202,14 @@ public final class SettingsCatalog {
           // Legacy keys that are read for migration only
           "jpeg_mode",
           "jpeg_output_grayscale");
+
+  /** The settings that belong to a profile, in catalog order. */
+  public static List<Setting> profileSettings() {
+    return Collections.unmodifiableList(
+        ALL.stream()
+            .filter(s -> s.scope() == Scope.PROFILE)
+            .collect(java.util.stream.Collectors.toList()));
+  }
 
   /** The settings of one group, in catalog order. */
   public static List<Setting> inGroup(Group group) {

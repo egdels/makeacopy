@@ -20,11 +20,14 @@ import de.schliweb.makeacopy.data.library.CollectionsDao;
 import de.schliweb.makeacopy.data.library.CollectionsRepository;
 import de.schliweb.makeacopy.data.library.DefaultCollectionsRepository;
 import de.schliweb.makeacopy.data.library.DefaultScansRepository;
+import de.schliweb.makeacopy.data.library.DefaultSettingsProfileRepository;
 import de.schliweb.makeacopy.data.library.OcrSearchIndexer;
 import de.schliweb.makeacopy.data.library.ScanCollectionJoinDao;
 import de.schliweb.makeacopy.data.library.ScanPageTextDao;
 import de.schliweb.makeacopy.data.library.ScansDao;
 import de.schliweb.makeacopy.data.library.ScansRepository;
+import de.schliweb.makeacopy.data.library.SettingsProfileDao;
+import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
 import javax.inject.Singleton;
 
 /** Hilt module that provides database-related dependencies as singletons. */
@@ -56,6 +59,17 @@ public class DatabaseModule {
   @Provides
   ScanPageTextDao provideScanPageTextDao(AppDatabase db) {
     return db.scanPageTextDao();
+  }
+
+  @Provides
+  SettingsProfileDao provideSettingsProfileDao(AppDatabase db) {
+    return db.settingsProfileDao();
+  }
+
+  @Provides
+  @Singleton
+  SettingsProfileRepository provideSettingsProfileRepository(SettingsProfileDao dao) {
+    return new DefaultSettingsProfileRepository(dao);
   }
 
   @Provides
