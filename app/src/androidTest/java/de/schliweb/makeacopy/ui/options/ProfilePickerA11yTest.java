@@ -187,6 +187,18 @@ public class ProfilePickerA11yTest {
     public void update(SettingsProfileEntity profile) {}
 
     @Override
+    public void updateSnapshots(Map<String, String> snapshots, long updatedAt) {
+      snapshots.forEach(
+          (id, json) -> {
+            SettingsProfileEntity row = getById(id);
+            if (row != null) {
+              row.json = json;
+              row.updatedAt = updatedAt;
+            }
+          });
+    }
+
+    @Override
     public void deleteById(String id) {
       stored.removeIf(p -> p.id.equals(id));
     }

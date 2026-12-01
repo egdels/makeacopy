@@ -13,8 +13,10 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.Transaction;
 import androidx.room.Update;
 import java.util.List;
+import java.util.Map;
 
 /** Data Access Object for the {@code settings_profiles} table. */
 @Dao
@@ -24,6 +26,16 @@ public interface SettingsProfileDao {
 
   @Update
   void update(SettingsProfileEntity profile);
+
+  @Query("UPDATE settings_profiles SET json = :json, updatedAt = :updatedAt WHERE id = :id")
+  void updateSnapshot(String id, String json, long updatedAt);
+
+  @Transaction
+  default void updateSnapshots(Map<String, String> snapshots, long updatedAt) {
+    for (Map.Entry<String, String> snapshot : snapshots.entrySet()) {
+      updateSnapshot(snapshot.getKey(), snapshot.getValue(), updatedAt);
+    }
+  }
 
   @Query("SELECT * FROM settings_profiles ORDER BY name COLLATE NOCASE ASC, createdAt ASC")
   List<SettingsProfileEntity> getAll();

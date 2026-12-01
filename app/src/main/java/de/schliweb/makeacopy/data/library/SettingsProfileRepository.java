@@ -10,6 +10,7 @@
 package de.schliweb.makeacopy.data.library;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The saved settings profiles. Calls block on the database, so they belong off the main thread;
@@ -26,6 +27,9 @@ public interface SettingsProfileRepository {
   void insert(SettingsProfileEntity profile);
 
   void update(SettingsProfileEntity profile);
+
+  /** Updates all supplied snapshots as one transaction. Missing profiles are ignored. */
+  void updateSnapshots(Map<String, String> snapshots, long updatedAt);
 
   void deleteById(String id);
 }

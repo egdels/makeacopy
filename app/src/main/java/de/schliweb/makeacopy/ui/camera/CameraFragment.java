@@ -319,6 +319,10 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     // Pick image button (supports images and PDFs)
     binding.buttonPickImage.setOnClickListener(v -> launchImportPicker());
     binding.buttonCameraOptions.setOnClickListener(v -> showCameraOptions());
+    if (OptionsDialogFragment.isShowingFor(
+        getParentFragmentManager(), OptionsDialogFragment.Section.SCAN)) {
+      listenForCameraOptions();
+    }
     setupVolumeKeyShutter(root);
     applyA11yAnnouncementTargets();
     setupLibraryButton();
@@ -498,6 +502,11 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     // A confirm on another screen leaves its result in the FragmentManager; registering would
     // deliver that stale result at once and remove the listener, losing this confirm.
     getParentFragmentManager().clearFragmentResult(OptionsDialogFragment.REQUEST_KEY);
+    listenForCameraOptions();
+    OptionsDialogFragment.show(getParentFragmentManager());
+  }
+
+  private void listenForCameraOptions() {
     getParentFragmentManager()
         .setFragmentResultListener(
             OptionsDialogFragment.REQUEST_KEY,
@@ -507,7 +516,6 @@ public class CameraFragment extends Fragment implements SensorEventListener {
               getParentFragmentManager()
                   .clearFragmentResultListener(OptionsDialogFragment.REQUEST_KEY);
             });
-    OptionsDialogFragment.show(getParentFragmentManager());
   }
 
   private void onCameraOptionsResult(Bundle bundle) {

@@ -14,7 +14,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
 import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 
@@ -83,6 +85,14 @@ public final class SettingsProfiles {
     profile.json = snapshot.toJson(appVersion);
     profile.updatedAt = clock.getAsLong();
     repository.update(profile);
+  }
+
+  /** Writes the outgoing profiles atomically. Serialization failures leave every row untouched. */
+  public void updateSnapshots(
+      @NonNull Map<String, SettingsSnapshot> snapshots, @Nullable String appVersion) {
+    Map<String, String> serialized = new LinkedHashMap<>();
+    snapshots.forEach((id, snapshot) -> serialized.put(id, snapshot.toJson(appVersion)));
+    repository.updateSnapshots(serialized, clock.getAsLong());
   }
 
   public void delete(@NonNull String id) {

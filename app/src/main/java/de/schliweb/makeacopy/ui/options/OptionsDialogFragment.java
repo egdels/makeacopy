@@ -15,7 +15,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -26,6 +28,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import dagger.hilt.android.AndroidEntryPoint;
 import de.schliweb.makeacopy.BuildConfig;
@@ -42,9 +45,9 @@ import de.schliweb.makeacopy.ui.ocr.OcrOptionsPanel;
 import de.schliweb.makeacopy.utils.ui.AppLanguage;
 import de.schliweb.makeacopy.utils.ui.DialogUtils;
 import de.schliweb.makeacopy.utils.ui.ScreenProtection;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Map;
 import javax.inject.Inject;
 
 /**
@@ -116,7 +119,10 @@ public class OptionsDialogFragment extends DialogFragment {
 
   private Runnable dependencies = () -> {};
 
-  private ExecutorService profileIo;
+  private OptionsConfirmViewModel confirm;
+  private DialogUtils.OptionsBottomSheet sheet;
+  private View controls;
+  private final List<View> disabledForSave = new ArrayList<>();
   @Nullable private ProfilePicker profilePicker;
 
   public static void show(@NonNull FragmentManager fm) {
@@ -134,6 +140,12 @@ public class OptionsDialogFragment extends DialogFragment {
     args.putString(ARG_SECTION, section.name());
     f.setArguments(args);
     f.showNow(fm, FRAGMENT_TAG);
+  }
+
+  /** Whether a recreated host should reattach its options result listener. */
+  public static boolean isShowingFor(@NonNull FragmentManager fm, @NonNull Section section) {
+    return fm.findFragmentByTag(FRAGMENT_TAG) instanceof OptionsDialogFragment options
+        && options.requestedSection() == section;
   }
 
   private Section requestedSection() {
@@ -242,7 +254,17 @@ public class OptionsDialogFragment extends DialogFragment {
     int i = 0;
     for (Section s : expanded) names[i++] = s.name();
     outState.putStringArray(SAVED_EXPANDED, names);
-    if (ocrPanel != null) outState.putString(STATE_OCR_LANGUAGE, ocrPanel.pickedLanguage());
+    if (sheet != null && ocrPanel != null) {
+      outState.putString(STATE_OCR_LANGUAGE, ocrPanel.pickedLanguage());
+      confirm.restoredDraft =
+          new OptionsConfirmViewModel.Draft(
+              dialogState(),
+              boundState,
+              bindContext instanceof ProfilePreviewContext,
+              cbAccessibility != null && cbAccessibility.isChecked(),
+              cbProtectScreen != null && cbProtectScreen.isChecked(),
+              ocrPanel.pickedLanguage());
+    }
   }
 
   /**
@@ -529,12 +551,17 @@ public class OptionsDialogFragment extends DialogFragment {
   @Override
   public void onCreate(@Nullable Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    confirm = new ViewModelProvider(this).get(OptionsConfirmViewModel.class);
+    confirm.result().observe(this, this::onConfirmResult);
     inboxFolderLauncher =
         registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(),
             uri -> {
               // Through the bound context: while a profile is shown, the folder is that profile's
-              if (uri != null && bindContext != null && exportPanel != null) {
+              if (uri != null
+                  && !confirm.isPending()
+                  && bindContext != null
+                  && exportPanel != null) {
                 exportPanel.onInboxFolderPicked(bindContext, uri);
               }
             });
@@ -608,9 +635,7 @@ public class OptionsDialogFragment extends DialogFragment {
   @NonNull
   private SettingsSnapshot dialogState() {
     ProfilePreviewContext scratch = new ProfilePreviewContext(bindContext, null);
-    writeOwnControls(
-            scratch.getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE).edit())
-        .apply();
+    writeOwnControls(mainPreferences(scratch).edit()).apply();
     ocrPanel.apply(scratch);
     exportPanel.apply(scratch);
     libraryPanel.apply(scratch);
@@ -621,7 +646,6 @@ public class OptionsDialogFragment extends DialogFragment {
     View row = view.findViewById(R.id.row_profile);
     TextView value = view.findViewById(R.id.text_profile_value);
     if (row == null || value == null) return;
-    profileIo = Executors.newSingleThreadExecutor();
     profilePicker =
         new ProfilePicker(
             ctx,
@@ -631,7 +655,7 @@ public class OptionsDialogFragment extends DialogFragment {
             // settings belong to
             requestedSection() == Section.SCAN,
             new SettingsProfiles(profileRepository),
-            profileIo,
+            confirm.executor,
             BuildConfig.VERSION_NAME,
             new ProfilePicker.Host() {
               @NonNull
@@ -655,15 +679,18 @@ public class OptionsDialogFragment extends DialogFragment {
                 return boundState != null
                     && !OptionsDialogFragment.this.dialogState().equals(boundState);
               }
-            });
+            },
+            confirm.profiles);
   }
 
   @Override
-  public void onDestroy() {
-    super.onDestroy();
+  public void onDestroyView() {
     if (profilePicker != null) profilePicker.destroy();
-    // shutdown(), not shutdownNow(): a profile saved on Confirm may still be queued
-    if (profileIo != null) profileIo.shutdown();
+    profilePicker = null;
+    disabledForSave.clear();
+    sheet = null;
+    controls = null;
+    super.onDestroyView();
   }
 
   @NonNull
@@ -717,6 +744,15 @@ public class OptionsDialogFragment extends DialogFragment {
       cbAccessibility.setChecked(prefs.getBoolean(BUNDLE_ACCESSIBILITY_MODE, false));
     }
     if (cbProtectScreen != null) cbProtectScreen.setChecked(ScreenProtection.isEnabled(ctx));
+    OptionsConfirmViewModel.Draft draft = confirm.restoredDraft;
+    if (draft != null) {
+      if (draft.profilePreview()) bindControls(new ProfilePreviewContext(ctx, draft.current()));
+      ocrPanel.restorePickedLanguage(ctx, draft.pickedOcrLanguage());
+      boundState = draft.bound();
+      if (cbAccessibility != null) cbAccessibility.setChecked(draft.accessibility());
+      if (cbProtectScreen != null) cbProtectScreen.setChecked(draft.protectScreen());
+      confirm.restoredDraft = null;
+    }
 
     cbSkip.setOnCheckedChangeListener((b, checked) -> dependencies.run());
     cbSkipCropping.setOnCheckedChangeListener((b, checked) -> dependencies.run());
@@ -749,52 +785,107 @@ public class OptionsDialogFragment extends DialogFragment {
       shareBtn.setOnClickListener(v -> shareLogs(ctx));
     }
 
-    return DialogUtils.createOptionsBottomSheet(
-        ctx,
-        getString(R.string.btn_options),
-        view,
-        () -> {
-          // A chosen profile first: it writes what the dialog shows, and the controls follow.
-          // If the profile being left cannot be saved, nothing is written: the dialog closes
-          // like Cancel.
-          String previousOcrLanguage = BackgroundOcr.language(ctx);
-          if (profilePicker != null && !profilePicker.commit()) return;
-          boolean skip = cbSkip.isChecked();
-          boolean skipCropping = cbSkipCropping != null && cbSkipCropping.isChecked();
-          boolean skipEdge = cbSkipEdgeDetection != null && cbSkipEdgeDetection.isChecked();
-          boolean analysis = cbAnalysis != null && cbAnalysis.isChecked();
-          boolean accessibility = cbAccessibility != null && cbAccessibility.isChecked();
-          boolean exposure = cbExposure != null && cbExposure.isChecked();
-          boolean manualFocus = cbManualFocus != null && cbManualFocus.isChecked();
-          boolean focusQuality = cbFocusQuality != null && cbFocusQuality.isChecked();
-          // No extra A11y options persisted
+    controls = view;
+    sheet =
+        DialogUtils.createOptionsBottomSheet(
+            ctx, getString(R.string.btn_options), view, this::confirm);
+    setSaving(confirm.isPending());
+    return sheet.dialog();
+  }
 
-          writeOwnControls(prefs.edit()).apply();
-          ScreenProtection.apply(getActivity());
+  private static SharedPreferences mainPreferences(Context context) {
+    return context.getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE);
+  }
 
-          OcrOptionsPanel.Choice ocrChoice = ocrPanel.apply(ctx);
-          String ocrLanguage = BackgroundOcr.language(ctx);
-          if (ocrChoice.language() != null || !ocrLanguage.equals(previousOcrLanguage)) {
-            // Batch OCR on the export screen asks the view model first
-            new androidx.lifecycle.ViewModelProvider(requireActivity())
-                .get(de.schliweb.makeacopy.ui.ocr.OCRViewModel.class)
-                .setLanguage(ocrLanguage);
-          }
-          Bundle exportResult = exportPanel.apply(ctx);
-          libraryPanel.apply(ctx);
+  private void confirm() {
+    if (confirm.isPending()) return;
 
-          Bundle result = new Bundle();
-          result.putBoolean(BUNDLE_SKIP_OCR, skip);
-          result.putBoolean(BUNDLE_SKIP_CROPPING, skipCropping);
-          result.putBoolean(BUNDLE_SKIP_EDGE_DETECTION, skipEdge);
-          result.putBoolean(BUNDLE_ANALYSIS_ENABLED, analysis);
-          result.putBoolean(BUNDLE_ACCESSIBILITY_MODE, accessibility);
-          result.putBoolean(BUNDLE_EXPOSURE_COMPENSATION, exposure);
-          result.putBoolean(BUNDLE_MANUAL_FOCUS, manualFocus);
-          result.putBoolean(BUNDLE_FOCUS_QUALITY_INDICATOR, focusQuality);
-          getParentFragmentManager().setFragmentResult(REQUEST_KEY, result);
-          getParentFragmentManager()
-              .setFragmentResult(ExportOptionsPanel.REQUEST_KEY, exportResult);
-        });
+    Context context = requireContext();
+    ProfilePicker.Changes changes =
+        profilePicker != null
+            ? profilePicker.changesToConfirm()
+            : new ProfilePicker.Changes(null, Map.of());
+    ProfilePreviewContext scratch = new ProfilePreviewContext(bindContext, null);
+    SharedPreferences preferences = mainPreferences(scratch);
+    writeOwnControls(preferences.edit()).apply();
+    OcrOptionsPanel.Choice ocrChoice = ocrPanel.apply(scratch);
+    Bundle exportResult = exportPanel.apply(scratch);
+    libraryPanel.apply(scratch);
+
+    Bundle cameraResult = new Bundle();
+    for (String key :
+        new String[] {
+          BUNDLE_SKIP_OCR,
+          BUNDLE_SKIP_CROPPING,
+          BUNDLE_SKIP_EDGE_DETECTION,
+          BUNDLE_ANALYSIS_ENABLED,
+          BUNDLE_ACCESSIBILITY_MODE,
+          BUNDLE_EXPOSURE_COMPENSATION,
+          BUNDLE_MANUAL_FOCUS,
+          BUNDLE_FOCUS_QUALITY_INDICATOR
+        }) {
+      cameraResult.putBoolean(key, preferences.getBoolean(key, false));
+    }
+
+    setSaving(true);
+    confirm.submit(
+        new OptionsConfirmViewModel.Selection(
+            changes,
+            scratch.changesFrom(context),
+            cameraResult,
+            exportResult,
+            BackgroundOcr.language(context),
+            ocrChoice.language() != null),
+        new SettingsProfiles(profileRepository),
+        context.getApplicationContext());
+  }
+
+  private void setSaving(boolean saving) {
+    setCancelable(!saving);
+    sheet.confirm().setEnabled(!saving);
+    sheet.cancel().setEnabled(!saving);
+    if (saving) {
+      disableForSave(controls);
+    } else {
+      disabledForSave.forEach(view -> view.setEnabled(true));
+      disabledForSave.clear();
+    }
+  }
+
+  private void disableForSave(View view) {
+    if (view.isEnabled()) {
+      disabledForSave.add(view);
+      view.setEnabled(false);
+    }
+    if (view instanceof ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++) {
+        disableForSave(group.getChildAt(i));
+      }
+    }
+  }
+
+  private void onConfirmResult(@Nullable OptionsConfirmViewModel.Result result) {
+    if (result == null || sheet == null) return;
+    confirm.consumeResult();
+    if (result.error() != null) {
+      setSaving(false);
+      Log.w(FRAGMENT_TAG, "Could not save profile changes", result.error());
+      Toast.makeText(requireContext(), R.string.settings_profile_error_confirm, Toast.LENGTH_LONG)
+          .show();
+      return;
+    }
+
+    OptionsConfirmViewModel.Selection selection = result.selection();
+    ScreenProtection.apply(getActivity());
+    String ocrLanguage = BackgroundOcr.language(requireContext());
+    if (selection.ocrLanguagePicked() || !ocrLanguage.equals(selection.previousOcrLanguage())) {
+      new ViewModelProvider(requireActivity())
+          .get(de.schliweb.makeacopy.ui.ocr.OCRViewModel.class)
+          .setLanguage(ocrLanguage);
+    }
+    getParentFragmentManager().setFragmentResult(REQUEST_KEY, selection.cameraResult());
+    getParentFragmentManager()
+        .setFragmentResult(ExportOptionsPanel.REQUEST_KEY, selection.exportResult());
+    dismiss();
   }
 }

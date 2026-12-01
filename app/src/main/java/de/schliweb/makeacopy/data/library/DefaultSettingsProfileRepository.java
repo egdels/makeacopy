@@ -10,6 +10,7 @@
 package de.schliweb.makeacopy.data.library;
 
 import java.util.List;
+import java.util.Map;
 import javax.inject.Inject;
 
 /** {@link SettingsProfileRepository} on the Room database. */
@@ -40,6 +41,11 @@ public class DefaultSettingsProfileRepository implements SettingsProfileReposito
   @Override
   public void update(SettingsProfileEntity profile) {
     dao.update(profile);
+  }
+
+  @Override
+  public void updateSnapshots(Map<String, String> snapshots, long updatedAt) {
+    dao.updateSnapshots(snapshots, updatedAt);
   }
 
   @Override

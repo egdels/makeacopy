@@ -18,12 +18,16 @@ import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -42,7 +46,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -115,19 +123,21 @@ public class ProfileConfirmInstrumentedTest {
     try (ActivityScenario<HiltTestActivity> scenario =
         ActivityScenario.launch(HiltTestActivity.class)) {
       showOptions(scenario);
-      awaitLabel(books.name);
+      awaitLabel(scenario, books.name);
 
-      onView(withId(R.id.dialog_checkbox_skip_ocr)).perform(click());
-      stageEditAndSwitchTo(forms.name);
-      onView(withId(R.id.dialog_checkbox_skip_cropping)).perform(click());
-      stageEditAndSwitchTo(receipts.name);
+      onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
+      stageEditAndSwitchTo(scenario, forms.name);
+      onView(withId(R.id.dialog_checkbox_skip_cropping)).inRoot(isDialog()).perform(click());
+      stageEditAndSwitchTo(scenario, receipts.name);
 
       confirm();
       awaitConfirmResult(scenario);
       assertEquals("the first edit must roll back", originalJson, dao.getById(books.id).json);
       assertEquals("the rejected edit must roll back", originalJson, dao.getById(forms.id).json);
       assertEquals(books.id, activeProfile());
-      awaitLabel(receipts.name);
+      assertFalse(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_OCR, false));
+      assertFalse(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_CROPPING, false));
+      awaitLabel(scenario, receipts.name);
 
       dropFailureTrigger();
       confirm();
@@ -143,9 +153,87 @@ public class ProfileConfirmInstrumentedTest {
       // Recreating the Activity verifies the dialog reads the new selection when reopened.
       scenario.recreate();
       showOptions(scenario);
-      awaitLabel(receipts.name);
+      awaitLabel(scenario, receipts.name);
       assertTrue(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_OCR, false));
       assertTrue(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_CROPPING, false));
+    }
+  }
+
+  @Test
+  public void blockedRoomSaveLeavesUiResponsiveAndCompletesAfterRecreation() throws Exception {
+    // catches: Waiting on Room in Confirm, or delivering through a retired dialog after recreation.
+    // reaches: A Room transaction holds the write lock until after Activity recreation.
+    try (ActivityScenario<HiltTestActivity> scenario =
+        ActivityScenario.launch(HiltTestActivity.class)) {
+      AtomicInteger results = new AtomicInteger();
+      listenForCameraResult(scenario, results);
+      showOptions(scenario);
+      awaitLabel(scenario, books.name);
+      onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
+      onView(withText(receipts.name)).inRoot(isPlatformPopup()).perform(click());
+      awaitLabel(scenario, receipts.name);
+
+      CountDownLatch roomLocked = new CountDownLatch(1);
+      CountDownLatch releaseRoom = new CountDownLatch(1);
+      CompletableFuture<Void> blocker =
+          CompletableFuture.runAsync(
+              () ->
+                  database.runInTransaction(
+                      () -> {
+                        roomLocked.countDown();
+                        waitFor(releaseRoom);
+                      }));
+      try {
+        waitFor(roomLocked);
+        confirm();
+        onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(not(isEnabled())));
+        assertEquals(books.id, activeProfile());
+        assertEquals(0, results.get());
+
+        scenario.recreate();
+        listenForCameraResult(scenario, results);
+        awaitLabel(scenario, receipts.name);
+        onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(not(isEnabled())));
+        assertEquals(books.id, activeProfile());
+        assertEquals(0, results.get());
+      } finally {
+        releaseRoom.countDown();
+        blocker.get(10, TimeUnit.SECONDS);
+      }
+      await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertEquals(1, results.get()));
+      assertEquals(receipts.id, activeProfile());
+      await()
+          .atMost(Duration.ofSeconds(5))
+          .untilAsserted(
+              () ->
+                  scenario.onActivity(
+                      activity ->
+                          assertFalse(
+                              OptionsDialogFragment.isShowingFor(
+                                  activity.getSupportFragmentManager(),
+                                  OptionsDialogFragment.Section.SCAN))));
+      assertEquals(1, results.get());
+    }
+  }
+
+  private static void listenForCameraResult(
+      ActivityScenario<HiltTestActivity> scenario, AtomicInteger results) {
+    scenario.onActivity(
+        activity ->
+            activity
+                .getSupportFragmentManager()
+                .setFragmentResultListener(
+                    OptionsDialogFragment.REQUEST_KEY,
+                    activity,
+                    (request, bundle) -> results.incrementAndGet()));
+  }
+
+  private static void waitFor(CountDownLatch latch) {
+    try {
+      assertTrue("waiting for the Room test gate", latch.await(10, TimeUnit.SECONDS));
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(e);
     }
   }
 
@@ -175,18 +263,35 @@ public class ProfileConfirmInstrumentedTest {
             });
   }
 
-  private static void stageEditAndSwitchTo(String name) {
-    onView(withId(R.id.row_profile)).perform(click());
+  private static void stageEditAndSwitchTo(
+      ActivityScenario<HiltTestActivity> scenario, String name) {
+    onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
     onView(withText(name)).inRoot(isPlatformPopup()).perform(click());
     onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click());
-    awaitLabel(name);
+    awaitLabel(scenario, name);
   }
 
-  private static void awaitLabel(String name) {
+  private static Dialog optionsDialog(HiltTestActivity activity) {
+    for (androidx.fragment.app.Fragment fragment :
+        activity.getSupportFragmentManager().getFragments()) {
+      if (fragment instanceof OptionsDialogFragment options) return options.getDialog();
+    }
+    return null;
+  }
+
+  private static void awaitLabel(ActivityScenario<HiltTestActivity> scenario, String name) {
     await()
         .atMost(Duration.ofSeconds(5))
         .untilAsserted(
-            () -> onView(withId(R.id.text_profile_value)).check(matches(withText(name))));
+            () ->
+                scenario.onActivity(
+                    activity -> {
+                      Dialog dialog = optionsDialog(activity);
+                      assertNotNull("options dialog", dialog);
+                      TextView label = dialog.findViewById(R.id.text_profile_value);
+                      assertNotNull("profile label", label);
+                      assertEquals(name, label.getText().toString());
+                    }));
   }
 
   private static void confirm() {

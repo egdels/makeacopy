@@ -19,6 +19,7 @@ import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.Test;
@@ -49,6 +50,18 @@ public class SettingsProfilesTest {
     @Override
     public void update(SettingsProfileEntity profile) {
       // Rows are the same objects
+    }
+
+    @Override
+    public void updateSnapshots(Map<String, String> snapshots, long updatedAt) {
+      snapshots.forEach(
+          (id, json) -> {
+            SettingsProfileEntity row = getById(id);
+            if (row != null) {
+              row.json = json;
+              row.updatedAt = updatedAt;
+            }
+          });
     }
 
     @Override
