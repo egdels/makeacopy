@@ -14,6 +14,7 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.RootMatchers.isPlatformPopup;
+import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
 import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -22,6 +23,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Dialog;
@@ -72,6 +74,7 @@ public class ProfileConfirmInstrumentedTest {
   private SettingsProfileEntity forms;
   private SettingsProfileEntity receipts;
   private String originalJson;
+  private String seededId;
 
   @Before
   public void setUp() {
@@ -110,8 +113,19 @@ public class ProfileConfirmInstrumentedTest {
   @After
   public void tearDown() {
     dropFailureTrigger();
-    for (SettingsProfileEntity profile : new SettingsProfileEntity[] {books, forms, receipts}) {
-      if (profile != null) dao.deleteById(profile.id);
+    String[] ids = {
+      books == null ? null : books.id,
+      forms == null ? null : forms.id,
+      receipts == null ? null : receipts.id,
+      seededId
+    };
+    for (String id : ids) {
+      if (id != null) {
+        database
+            .getOpenHelper()
+            .getWritableDatabase()
+            .execSQL("DELETE FROM settings_profiles WHERE id = ?", new Object[] {id});
+      }
     }
     originalPreferences.forEach(ProfileConfirmInstrumentedTest::restore);
   }
@@ -216,6 +230,88 @@ public class ProfileConfirmInstrumentedTest {
     }
   }
 
+  @Test
+  public void openingOptionsRepairsMissingActiveIdWithoutChangingExistingSettings() {
+    // catches: opening the sheet leaves a dangling ID, or creates a duplicate on reopening.
+    SharedPreferences live = preferences(SettingsCatalog.PREFS_MAIN);
+    live.edit().putBoolean(SKIP_OCR, true).apply();
+    List<SettingsProfileEntity> existing = dao.getAll();
+    SettingsProfiles.setActiveId(live, "missing-profile");
+    try (ActivityScenario<HiltTestActivity> scenario =
+        ActivityScenario.launch(HiltTestActivity.class)) {
+      showOptions(scenario);
+      String label = context.getString(R.string.settings_profile_default);
+      awaitLabel(scenario, label);
+      String active = activeProfile();
+      SettingsProfileEntity row = dao.getById(active);
+      assertNotNull(row);
+      SettingsProfileEntity previous =
+          existing.stream().filter(profile -> profile.id.equals(active)).findFirst().orElse(null);
+      seededId = previous == null ? active : null;
+      Object expectedSkipOcr =
+          previous == null
+              ? true
+              : SettingsProfiles.snapshotOf(previous).values().get("export_options/skip_ocr");
+      assertEquals(expectedSkipOcr, SettingsProfiles.snapshotOf(row).values().get("export_options/skip_ocr"));
+      assertTrue(live.getBoolean(SKIP_OCR, false));
+      scenario.recreate();
+      awaitLabel(scenario, label);
+      assertEquals(active, activeProfile());
+      assertEquals(existing.size() + (previous == null ? 1 : 0), dao.getAll().size());
+    }
+  }
+
+  @Test
+  public void deletingActiveAppliesFirstRemainingProfile() {
+    // catches: deleting the active row leaves its old settings or selects the wrong replacement.
+    SharedPreferences live = preferences(SettingsCatalog.PREFS_MAIN);
+    live.edit().putBoolean(SKIP_OCR, true).putBoolean(SKIP_CROPPING, true).apply();
+    SettingsProfileEntity replacement =
+        dao.getAll().stream().filter(profile -> !profile.id.equals(books.id)).findFirst().orElseThrow();
+    SettingsSnapshot expected = SettingsProfiles.snapshotOf(replacement);
+    try (ActivityScenario<HiltTestActivity> scenario =
+        ActivityScenario.launch(HiltTestActivity.class)) {
+      AtomicInteger results = new AtomicInteger();
+      listenForCameraResult(scenario, results);
+      showOptions(scenario);
+      awaitLabel(scenario, books.name);
+      onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
+      onView(withText(R.string.settings_profile_delete)).inRoot(isPlatformPopup()).perform(click());
+      onView(withText(R.string.delete)).inRoot(isDialog()).perform(click());
+      await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertEquals(1, results.get()));
+      assertEquals(replacement.id, activeProfile());
+      assertNull(dao.getById(books.id));
+      assertEquals(expected.values().getOrDefault("export_options/skip_ocr", false),
+          live.getBoolean(SKIP_OCR, false));
+      assertEquals(expected.values().getOrDefault("export_options/skip_cropping", false),
+          live.getBoolean(SKIP_CROPPING, false));
+      showOptions(scenario);
+      awaitLabel(scenario, replacement.name);
+    }
+  }
+
+  @Test
+  public void deletingPreviewRestoresThePreviousDraftWithoutChangingLiveSettings() {
+    // catches: deleting a preview applies its settings or discards the previous staged edits.
+    SharedPreferences live = preferences(SettingsCatalog.PREFS_MAIN);
+    try (ActivityScenario<HiltTestActivity> scenario =
+        ActivityScenario.launch(HiltTestActivity.class)) {
+      showOptions(scenario);
+      awaitLabel(scenario, books.name);
+      onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
+      stageEditAndSwitchTo(scenario, receipts.name);
+      onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
+      onView(withText(R.string.settings_profile_delete)).inRoot(isPlatformPopup()).perform(click());
+      onView(withText(R.string.delete)).inRoot(isDialog()).perform(click());
+      awaitLabel(scenario, books.name);
+      assertNull(dao.getById(receipts.id));
+      assertEquals(books.id, activeProfile());
+      assertFalse(live.getBoolean(SKIP_OCR, false));
+      assertFalse(live.getBoolean(SKIP_CROPPING, false));
+      onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).check(matches(isChecked()));
+    }
+  }
+
   private static void listenForCameraResult(
       ActivityScenario<HiltTestActivity> scenario, AtomicInteger results) {
     scenario.onActivity(
@@ -238,7 +334,8 @@ public class ProfileConfirmInstrumentedTest {
   }
 
   private static void showOptions(ActivityScenario<HiltTestActivity> scenario) {
-    scenario.onActivity(activity -> OptionsDialogFragment.show(activity.getSupportFragmentManager()));
+    scenario.onActivity(
+        activity -> OptionsDialogFragment.show(activity.getSupportFragmentManager()));
   }
 
   private static void awaitConfirmResult(ActivityScenario<HiltTestActivity> scenario) {
@@ -267,7 +364,6 @@ public class ProfileConfirmInstrumentedTest {
       ActivityScenario<HiltTestActivity> scenario, String name) {
     onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
     onView(withText(name)).inRoot(isPlatformPopup()).perform(click());
-    onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click());
     awaitLabel(scenario, name);
   }
 

@@ -93,8 +93,7 @@ public class ProfilePickerA11yTest {
     AccessibilityNodeInfoCompat node = nodeOf();
     AccessibilityActionCompat click = action(node, AccessibilityNodeInfoCompat.ACTION_CLICK);
     assertNotNull("no click action", click);
-    assertEquals(
-        ctx.getString(R.string.settings_profile_change), String.valueOf(click.getLabel()));
+    assertEquals(ctx.getString(R.string.settings_profile_change), String.valueOf(click.getLabel()));
     assertTrue(node.isScreenReaderFocusable());
     assertNull(node.getStateDescription());
   }
@@ -199,8 +198,8 @@ public class ProfilePickerA11yTest {
     }
 
     @Override
-    public void deleteById(String id) {
-      stored.removeIf(p -> p.id.equals(id));
+    public int deleteById(String id) {
+      return stored.size() > 1 && stored.removeIf(p -> p.id.equals(id)) ? 1 : 0;
     }
   }
 
@@ -221,5 +220,8 @@ public class ProfilePickerA11yTest {
     public boolean edited() {
       return false;
     }
+
+    @Override
+    public void deleteProfile(SettingsProfileEntity profile) {}
   }
 }

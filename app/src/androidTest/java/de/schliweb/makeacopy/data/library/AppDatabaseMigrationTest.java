@@ -93,6 +93,8 @@ public class AppDatabaseMigrationTest {
     database.settingsProfileDao().insert(new SettingsProfileEntity("p1", "Receipts", "{}", 1L, 1L));
 
     assertEquals("Receipts", database.settingsProfileDao().getById("p1").name);
+    assertEquals(0, database.settingsProfileDao().deleteById("p1"));
+    assertEquals("p1", database.settingsProfileDao().getAll().get(0).id);
     assertEquals(1, database.scansDao().getAll().size());
   }
 

@@ -31,5 +31,6 @@ public interface SettingsProfileRepository {
   /** Updates all supplied snapshots as one transaction. Missing profiles are ignored. */
   void updateSnapshots(Map<String, String> snapshots, long updatedAt);
 
-  void deleteById(String id);
+  /** Deletes one profile only when another remains. */
+  int deleteById(String id);
 }

@@ -19,8 +19,8 @@ import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.Test;
 
@@ -65,8 +65,8 @@ public class SettingsProfilesTest {
     }
 
     @Override
-    public void deleteById(String id) {
-      rows.removeIf(p -> p.id.equals(id));
+    public int deleteById(String id) {
+      return rows.size() > 1 && rows.removeIf(p -> p.id.equals(id)) ? 1 : 0;
     }
   }
 
@@ -129,12 +129,28 @@ public class SettingsProfilesTest {
   @Test
   public void updatingADeletedProfileDoesNothing() {
     SettingsProfileEntity p = profiles.create("P", snapshotWith(false), null);
-    profiles.delete(p.id);
+    profiles.create("Other profile", snapshotWith(false), null);
+    profiles.delete(p.id, file -> new MapSharedPreferences());
 
     profiles.update(p.id, snapshotWith(true), null);
     profiles.rename(p.id, "Other");
 
-    assertEquals(0, profiles.list().size());
+    assertEquals(List.of("Other profile"), profiles.list().stream().map(row -> row.name).toList());
+  }
+
+  @Test
+  public void damagedFirstReplacementLeavesTheActiveProfileUndeleted() {
+    // catches: deleting the active row before validating the replacement.
+    MapSharedPreferences live = new MapSharedPreferences();
+    SettingsProfileEntity active = profiles.create("Books", snapshotWith(true), null);
+    SettingsProfileEntity damaged = profiles.create("Archive", snapshotWith(false), null);
+    damaged.json = "not-json";
+    SettingsProfiles.setActiveId(live, active.id);
+
+    assertThrows(IllegalArgumentException.class, () -> profiles.delete(active.id, file -> live));
+
+    assertEquals(active.id, SettingsProfiles.activeId(live));
+    assertNotNull(repository.getById(active.id));
   }
 
   @Test
@@ -145,9 +161,11 @@ public class SettingsProfilesTest {
     SettingsProfiles.setActiveId(prefs, "p1");
 
     assertEquals("p1", SettingsProfiles.activeId(prefs));
-    assertNotNull(SettingsCatalog.find(SettingsCatalog.PREFS_MAIN, SettingsCatalog.PREF_ACTIVE_PROFILE_ID));
+    assertNotNull(
+        SettingsCatalog.find(SettingsCatalog.PREFS_MAIN, SettingsCatalog.PREF_ACTIVE_PROFILE_ID));
     assertEquals(
         SettingsCatalog.Scope.DEVICE,
-        SettingsCatalog.find(SettingsCatalog.PREFS_MAIN, SettingsCatalog.PREF_ACTIVE_PROFILE_ID).scope());
+        SettingsCatalog.find(SettingsCatalog.PREFS_MAIN, SettingsCatalog.PREF_ACTIVE_PROFILE_ID)
+            .scope());
   }
 }

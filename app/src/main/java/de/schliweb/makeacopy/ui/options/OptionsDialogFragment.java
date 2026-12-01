@@ -33,6 +33,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import dagger.hilt.android.AndroidEntryPoint;
 import de.schliweb.makeacopy.BuildConfig;
 import de.schliweb.makeacopy.R;
+import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
 import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
@@ -553,6 +554,7 @@ public class OptionsDialogFragment extends DialogFragment {
     super.onCreate(savedInstanceState);
     confirm = new ViewModelProvider(this).get(OptionsConfirmViewModel.class);
     confirm.result().observe(this, this::onConfirmResult);
+    confirm.deletion.observe(this, this::onDeleteResult);
     inboxFolderLauncher =
         registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(),
@@ -678,6 +680,13 @@ public class OptionsDialogFragment extends DialogFragment {
               public boolean edited() {
                 return boundState != null
                     && !OptionsDialogFragment.this.dialogState().equals(boundState);
+              }
+
+              @Override
+              public void deleteProfile(SettingsProfileEntity profile) {
+                setSaving(true);
+                confirm.delete(
+                    profile, new SettingsProfiles(profileRepository), ctx.getApplicationContext());
               }
             },
             confirm.profiles);
@@ -812,6 +821,20 @@ public class OptionsDialogFragment extends DialogFragment {
     Bundle exportResult = exportPanel.apply(scratch);
     libraryPanel.apply(scratch);
 
+    setSaving(true);
+    confirm.submit(
+        new OptionsConfirmViewModel.Selection(
+            changes,
+            scratch.changesFrom(context),
+            cameraResult(preferences),
+            exportResult,
+            BackgroundOcr.language(context),
+            ocrChoice.language() != null),
+        new SettingsProfiles(profileRepository),
+        context.getApplicationContext());
+  }
+
+  private static Bundle cameraResult(SharedPreferences preferences) {
     Bundle cameraResult = new Bundle();
     for (String key :
         new String[] {
@@ -826,18 +849,7 @@ public class OptionsDialogFragment extends DialogFragment {
         }) {
       cameraResult.putBoolean(key, preferences.getBoolean(key, false));
     }
-
-    setSaving(true);
-    confirm.submit(
-        new OptionsConfirmViewModel.Selection(
-            changes,
-            scratch.changesFrom(context),
-            cameraResult,
-            exportResult,
-            BackgroundOcr.language(context),
-            ocrChoice.language() != null),
-        new SettingsProfiles(profileRepository),
-        context.getApplicationContext());
+    return cameraResult;
   }
 
   private void setSaving(boolean saving) {
@@ -876,16 +888,46 @@ public class OptionsDialogFragment extends DialogFragment {
     }
 
     OptionsConfirmViewModel.Selection selection = result.selection();
+    publishOptions(
+        selection.cameraResult(),
+        selection.exportResult(),
+        selection.ocrLanguagePicked()
+            || !BackgroundOcr.language(requireContext()).equals(selection.previousOcrLanguage()));
+  }
+
+  private void onDeleteResult(@Nullable OptionsConfirmViewModel.Deletion result) {
+    if (result == null || sheet == null) return;
+    confirm.deletion.setValue(null);
+    if (result.error() != null) {
+      setSaving(false);
+      Log.w(FRAGMENT_TAG, "Could not delete profile", result.error());
+      Toast.makeText(
+              requireContext(),
+              getString(R.string.settings_profile_error_delete, result.profile().name),
+              Toast.LENGTH_LONG)
+          .show();
+    } else if (result.activated()) {
+      Context context = requireContext();
+      bindControls(context);
+      publishOptions(
+          cameraResult(mainPreferences(context)),
+          exportPanel.apply(new ProfilePreviewContext(context, null)),
+          true);
+    } else {
+      setSaving(false);
+      if (profilePicker != null) profilePicker.deleted(result.profile().id);
+    }
+  }
+
+  private void publishOptions(Bundle cameraResult, Bundle exportResult, boolean updateOcr) {
     ScreenProtection.apply(getActivity());
-    String ocrLanguage = BackgroundOcr.language(requireContext());
-    if (selection.ocrLanguagePicked() || !ocrLanguage.equals(selection.previousOcrLanguage())) {
+    if (updateOcr) {
       new ViewModelProvider(requireActivity())
           .get(de.schliweb.makeacopy.ui.ocr.OCRViewModel.class)
-          .setLanguage(ocrLanguage);
+          .setLanguage(BackgroundOcr.language(requireContext()));
     }
-    getParentFragmentManager().setFragmentResult(REQUEST_KEY, selection.cameraResult());
-    getParentFragmentManager()
-        .setFragmentResult(ExportOptionsPanel.REQUEST_KEY, selection.exportResult());
+    getParentFragmentManager().setFragmentResult(REQUEST_KEY, cameraResult);
+    getParentFragmentManager().setFragmentResult(ExportOptionsPanel.REQUEST_KEY, exportResult);
     dismiss();
   }
 }

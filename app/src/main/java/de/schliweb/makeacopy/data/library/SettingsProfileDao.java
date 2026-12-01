@@ -43,6 +43,8 @@ public interface SettingsProfileDao {
   @Query("SELECT * FROM settings_profiles WHERE id = :id LIMIT 1")
   SettingsProfileEntity getById(String id);
 
-  @Query("DELETE FROM settings_profiles WHERE id = :id")
-  void deleteById(String id);
+  @Query(
+      "DELETE FROM settings_profiles WHERE id = :id AND (SELECT COUNT(*) FROM settings_profiles) >"
+          + " 1")
+  int deleteById(String id);
 }

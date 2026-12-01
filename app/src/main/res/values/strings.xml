@@ -96,7 +96,7 @@
     <string name="options_section_app">App</string>
     <!-- Settings profiles -->
     <string name="settings_profile_label">Profile</string>
-    <string name="settings_profile_none">None</string>
+    <string name="settings_profile_default">Default</string>
     <string name="settings_profile_save_as">Save as profile…</string>
     <string name="settings_profile_rename">Rename…</string>
     <string name="settings_profile_duplicate">Duplicate…</string>
@@ -105,7 +105,7 @@
     <string name="settings_profile_name_required">Enter a name</string>
     <string name="settings_profile_copy_name">%1$s copy</string>
     <string name="settings_profile_delete_title">Delete profile?</string>
-    <string name="settings_profile_delete_message">\u201c%1$s\u201d will be deleted. Your current settings stay as they are.</string>
+    <string name="settings_profile_delete_message">\u201c%1$s\u201d will be deleted.</string>
     <string name="settings_profile_error_load">Could not load the saved profiles</string>
     <string name="settings_profile_error_create">Could not save the profile \u201c%1$s\u201d</string>
     <string name="settings_profile_error_rename">Could not rename the profile \u201c%1$s\u201d</string>
@@ -115,12 +115,6 @@
     <string name="settings_profile_damaged_title">Can\u2019t load \u201c%1$s\u201d</string>
     <string name="settings_profile_damaged_message">This profile\u2019s saved settings are damaged, so it can\u2019t be used. Your current settings are unchanged. You can delete the profile.</string>
     <string name="settings_profile_details">Details</string>
-    <string name="settings_profile_unsaved_title">Save changes to \u201c%1$s\u201d?</string>
-    <string name="settings_profile_unsaved_message">Switching to \u201c%1$s\u201d replaces the changes you made here. Save them to \u201c%2$s\u201d first?</string>
-    <string name="settings_profile_unsaved_none_title">Discard your changes?</string>
-    <string name="settings_profile_unsaved_none_message">Switching to \u201c%1$s\u201d replaces the changes you made here. They are not saved in any profile.</string>
-    <string name="settings_profile_dont_save">Don\u2019t save</string>
-    <string name="settings_profile_switch">Switch</string>
     <string name="settings_profile_change">Change profile</string>
     <string name="settings_profile_not_applied">Not applied yet</string>
     <string name="options_section_library">Library</string>

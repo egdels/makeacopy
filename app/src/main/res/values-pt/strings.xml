@@ -89,7 +89,7 @@
     <string name="options_section_app">Aplicação</string>
     <!-- Settings profiles -->
     <string name="settings_profile_label">Perfil</string>
-    <string name="settings_profile_none">Nenhum</string>
+    <string name="settings_profile_default">Padrão</string>
     <string name="settings_profile_save_as">Salvar como perfil…</string>
     <string name="settings_profile_rename">Renomear…</string>
     <string name="settings_profile_duplicate">Duplicar…</string>
@@ -98,7 +98,7 @@
     <string name="settings_profile_name_required">Digite um nome</string>
     <string name="settings_profile_copy_name">%1$s (cópia)</string>
     <string name="settings_profile_delete_title">Excluir perfil?</string>
-    <string name="settings_profile_delete_message">“%1$s” será excluído. Suas configurações atuais permanecem como estão.</string>
+    <string name="settings_profile_delete_message">“%1$s” será excluído.</string>
     <string name="settings_profile_error_load">Não foi possível carregar os perfis salvos</string>
     <string name="settings_profile_error_create">Não foi possível salvar o perfil “%1$s”</string>
     <string name="settings_profile_error_rename">Não foi possível renomear o perfil “%1$s”</string>
@@ -107,12 +107,6 @@
     <string name="settings_profile_damaged_title">Não é possível carregar “%1$s”</string>
     <string name="settings_profile_damaged_message">As configurações salvas deste perfil estão danificadas, então ele não pode ser usado. Suas configurações atuais não foram alteradas. Você pode excluir o perfil.</string>
     <string name="settings_profile_details">Detalhes</string>
-    <string name="settings_profile_unsaved_title">Salvar alterações em “%1$s”?</string>
-    <string name="settings_profile_unsaved_message">Trocar para “%1$s” substitui as alterações que você fez aqui. Salvá-las primeiro em “%2$s”?</string>
-    <string name="settings_profile_unsaved_none_title">Descartar alterações?</string>
-    <string name="settings_profile_unsaved_none_message">Trocar para “%1$s” substitui as alterações que você fez aqui. Elas não estão salvas em nenhum perfil.</string>
-    <string name="settings_profile_dont_save">Não salvar</string>
-    <string name="settings_profile_switch">Trocar</string>
     <string name="settings_profile_change">Trocar perfil</string>
     <string name="settings_profile_not_applied">Ainda não aplicado</string>
     <string name="options_section_library">Biblioteca</string>

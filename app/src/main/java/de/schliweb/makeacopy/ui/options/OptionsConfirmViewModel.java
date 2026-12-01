@@ -18,6 +18,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import de.schliweb.makeacopy.BuildConfig;
+import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
@@ -44,12 +45,16 @@ public final class OptionsConfirmViewModel extends ViewModel {
 
   record Result(Selection selection, @Nullable RuntimeException error) {}
 
+  record Deletion(
+      SettingsProfileEntity profile, boolean activated, @Nullable RuntimeException error) {}
+
   final ProfilePicker.Draft profiles = new ProfilePicker.Draft();
   final ExecutorService executor = Executors.newSingleThreadExecutor();
   @Nullable Draft restoredDraft;
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final MutableLiveData<Result> result = new MutableLiveData<>();
+  final MutableLiveData<Deletion> deletion = new MutableLiveData<>();
   private boolean pending;
 
   boolean isPending() {
@@ -82,6 +87,31 @@ public final class OptionsConfirmViewModel extends ViewModel {
           }
           RuntimeException failure = error;
           main.post(() -> complete(selection, application, failure));
+        });
+  }
+
+  void delete(
+      SettingsProfileEntity profile, SettingsProfiles settingsProfiles, Context application) {
+    if (pending) return;
+    pending = true;
+    executor.execute(
+        () -> {
+          Deletion deletionResult;
+          try {
+            boolean activated =
+                settingsProfiles.delete(
+                    profile.id,
+                    file -> application.getSharedPreferences(file, Context.MODE_PRIVATE));
+            deletionResult = new Deletion(profile, activated, null);
+          } catch (RuntimeException e) {
+            deletionResult = new Deletion(profile, false, e);
+          }
+          Deletion completed = deletionResult;
+          main.post(
+              () -> {
+                pending = false;
+                deletion.setValue(completed);
+              });
         });
   }
 

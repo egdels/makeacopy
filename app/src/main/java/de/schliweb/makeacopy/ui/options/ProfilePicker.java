@@ -37,6 +37,7 @@ import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
 import de.schliweb.makeacopy.utils.ui.DialogUtils;
 import de.schliweb.makeacopy.utils.ui.UIUtils;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,8 +52,7 @@ import java.util.concurrent.ExecutorService;
  * "Save as" creates: it becomes the active one on Confirm. Renaming and deleting act on the stored
  * profiles at once.
  *
- * <p>Choosing another profile while the controls hold changes asks whether to save them to the
- * profile they were made in. Saved changes are kept here and written on Confirm as well.
+ * <p>Edits to profiles left in the picker are staged and written together on Confirm.
  *
  * <p>Outside the camera screen ({@code switchable == false}) the row only names the active profile,
  * because switching changes the Scan and Camera settings, which the later screens must not touch
@@ -74,6 +74,9 @@ final class ProfilePicker {
 
     /** Whether the controls were changed since they were last filled. */
     boolean edited();
+
+    /** Starts the retained delete operation after the user confirms it. */
+    void deleteProfile(SettingsProfileEntity profile);
   }
 
   private static final int GROUP_PROFILES = 1;
@@ -193,6 +196,8 @@ final class ProfilePicker {
         () -> {
           List<SettingsProfileEntity> all;
           try {
+            profiles.ensureActive(
+                ctx.getString(R.string.settings_profile_default), appVersion, this::prefs);
             all = profiles.list();
           } catch (RuntimeException e) {
             main.post(() -> fail(R.string.settings_profile_error_load, null, e));
@@ -226,8 +231,8 @@ final class ProfilePicker {
   private void refresh() {
     SettingsProfileEntity shown = shown();
     // Elsewhere than the camera screen the row exists only to say which profile is active
-    row.setVisibility(switchable || shown != null ? View.VISIBLE : View.GONE);
-    value.setText(shown != null ? shown.name : ctx.getString(R.string.settings_profile_none));
+    row.setVisibility(shown != null ? View.VISIBLE : View.GONE);
+    value.setText(shown != null ? shown.name : ctx.getString(R.string.settings_profile_default));
     value.setCompoundDrawablesRelativeWithIntrinsicBounds(
         0, 0, switchable ? R.drawable.ic_arrow_drop_down : 0, 0);
     // A chosen profile only takes effect on Confirm; the screen reader says so
@@ -286,12 +291,8 @@ final class ProfilePicker {
         return;
       }
     }
-    SettingsSnapshot snapshot = stored;
-    if (host.edited()) {
-      askAboutChanges(shown, profile, () -> show(profile.id, snapshot));
-    } else {
-      show(profile.id, snapshot);
-    }
+    if (shown != null && host.edited()) draft.kept.put(shown.id, host.dialogState());
+    show(profile.id, stored);
   }
 
   /**
@@ -313,37 +314,6 @@ final class ProfilePicker {
     refresh();
   }
 
-  /**
-   * Asks what becomes of the changes in the controls before they are replaced by {@code next}: save
-   * them to the profile they were made in, or discard them. With no profile shown there is nothing
-   * to save them to.
-   */
-  private void askAboutChanges(
-      @Nullable SettingsProfileEntity shown, SettingsProfileEntity next, Runnable then) {
-    MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(ctx);
-    if (shown != null) {
-      builder
-          .setTitle(ctx.getString(R.string.settings_profile_unsaved_title, shown.name))
-          .setMessage(
-              ctx.getString(R.string.settings_profile_unsaved_message, next.name, shown.name))
-          .setPositiveButton(
-              R.string.btn_save,
-              (d, w) -> {
-                draft.kept.put(shown.id, host.dialogState());
-                then.run();
-              })
-          .setNegativeButton(R.string.settings_profile_dont_save, (d, w) -> then.run())
-          .setNeutralButton(R.string.cancel, null);
-    } else {
-      builder
-          .setTitle(R.string.settings_profile_unsaved_none_title)
-          .setMessage(ctx.getString(R.string.settings_profile_unsaved_none_message, next.name))
-          .setPositiveButton(R.string.settings_profile_switch, (d, w) -> then.run())
-          .setNegativeButton(R.string.cancel, null);
-    }
-    showWithContrast(builder.create());
-  }
-
   @Nullable
   private String activeId() {
     return SettingsProfiles.activeId(prefs(SettingsCatalog.PREFS_MAIN));
@@ -363,6 +333,7 @@ final class ProfilePicker {
   /** Saves what the dialog shows as a new profile, to become the active one on Confirm. */
   private void createFromDialog(String name) {
     SettingsSnapshot state = host.dialogState();
+    SettingsProfileEntity previous = shown();
     io.execute(
         () -> {
           try {
@@ -373,6 +344,7 @@ final class ProfilePicker {
                   if (destroyed) return;
                   draft.list = all;
                   if (!row.isEnabled()) return;
+                  if (previous != null) draft.kept.put(previous.id, state);
                   draft.pendingId = created.id;
                   // Show it like a chosen profile, so that what is changed before Confirm (the
                   // inbox folder, which is saved as soon as it is picked) goes to the new
@@ -406,36 +378,37 @@ final class ProfilePicker {
     AlertDialog dialog =
         new MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.settings_profile_delete_title)
-            .setMessage(ctx.getString(R.string.settings_profile_delete_message, profile.name))
-            .setPositiveButton(R.string.delete, (d, w) -> deleteNow(profile))
+            .setMessage(
+                withDiscardWarning(
+                    profile, ctx.getString(R.string.settings_profile_delete_message, profile.name)))
+            .setPositiveButton(R.string.delete, (d, w) -> host.deleteProfile(profile))
             .setNegativeButton(R.string.cancel, null)
             .create();
     showWithContrast(dialog);
   }
 
-  private void deleteNow(SettingsProfileEntity profile) {
-    draft.kept.remove(profile.id);
-    if (profile.id.equals(draft.pendingId)) {
-      // The controls showed the profile that is going away: back to the active one, so that
-      // nothing changed from here on is left in the deleted profile's copy
+  private String withDiscardWarning(SettingsProfileEntity profile, String message) {
+    if (profile.id.equals(activeId())
+        && (host.edited() || draft.kept.keySet().stream().anyMatch(id -> !id.equals(profile.id)))) {
+      return message + "\n\n" + ctx.getString(R.string.msg_discard_changes);
+    }
+    return message;
+  }
+
+  void deleted(String id) {
+    draft.list = new ArrayList<>(draft.list);
+    draft.list.removeIf(profile -> id.equals(profile.id));
+    draft.kept.remove(id);
+    if (id.equals(draft.pendingId)) {
       String active = activeId();
       if (active != null) {
         show(active, null);
-      } else {
-        draft.pendingId = null;
-        host.showSaved();
-        refresh();
+        return;
       }
+      draft.pendingId = null;
+      host.showSaved();
     }
-    io.execute(
-        () -> {
-          try {
-            profiles.delete(profile.id);
-          } catch (RuntimeException e) {
-            main.post(() -> fail(R.string.settings_profile_error_delete, profile.name, e));
-          }
-          reload();
-        });
+    refresh();
   }
 
   /**
@@ -443,16 +416,18 @@ final class ProfilePicker {
    * the dialog offers to delete it, and "Details" shows why it was rejected.
    */
   private void showDamaged(SettingsProfileEntity profile, Exception error) {
-    String summary = ctx.getString(R.string.settings_profile_damaged_message);
+    String summary =
+        withDiscardWarning(profile, ctx.getString(R.string.settings_profile_damaged_message));
     AlertDialog dialog =
         new MaterialAlertDialogBuilder(ctx)
             .setTitle(ctx.getString(R.string.settings_profile_damaged_title, profile.name))
             .setMessage(summary)
-            .setPositiveButton(R.string.delete, (d, w) -> deleteNow(profile))
+            .setPositiveButton(R.string.delete, (d, w) -> host.deleteProfile(profile))
             .setNeutralButton(R.string.settings_profile_details, null)
             .setNegativeButton(R.string.cancel, null)
             .create();
     showWithContrast(dialog);
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(draft.list.size() > 1);
     // Set after show(): the default handler would dismiss instead of revealing the details
     View details = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
     details.setOnClickListener(
@@ -532,7 +507,6 @@ final class ProfilePicker {
         });
     dialog.show();
   }
-
 
   /**
    * Logs a failed profile operation and says which one failed.

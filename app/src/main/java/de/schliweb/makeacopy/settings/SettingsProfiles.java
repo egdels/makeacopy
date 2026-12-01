@@ -18,15 +18,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /**
  * The operations on saved settings profiles: create, rename, update, delete. Blocks on the
  * database, so call it off the main thread. Which profile is active is a device preference, kept
- * with {@link #activeId} and {@link #setActiveId}; an id that no longer names a profile means that
- * none is active.
+ * with {@link #activeId} and {@link #setActiveId}.
  */
 public final class SettingsProfiles {
+
+  private static final String DEFAULT_ID = "default";
+  private static final Object LIFECYCLE_LOCK = new Object();
 
   private final SettingsProfileRepository repository;
   private final LongSupplier clock;
@@ -63,6 +66,27 @@ public final class SettingsProfiles {
     return profile;
   }
 
+  /** Establishes an active profile from live preferences when the saved ID has no row. */
+  public void ensureActive(
+      String defaultName, @Nullable String appVersion, Function<String, SharedPreferences> prefs) {
+    synchronized (LIFECYCLE_LOCK) {
+      SharedPreferences main = prefs.apply(SettingsCatalog.PREFS_MAIN);
+      String id = activeId(main);
+      if (id != null && repository.getById(id) != null) return;
+      if (repository.getById(DEFAULT_ID) == null) {
+        long now = clock.getAsLong();
+        repository.insert(
+            new SettingsProfileEntity(
+                DEFAULT_ID,
+                defaultName,
+                SettingsSnapshot.capture(prefs).toJson(appVersion),
+                now,
+                now));
+      }
+      setActiveId(main, DEFAULT_ID);
+    }
+  }
+
   /**
    * Gives a profile a new name.
    *
@@ -95,8 +119,31 @@ public final class SettingsProfiles {
     repository.updateSnapshots(serialized, clock.getAsLong());
   }
 
-  public void delete(@NonNull String id) {
-    repository.deleteById(id);
+  /**
+   * Deletes the profile if another remains. The first surviving profile replaces a deleted active
+   * profile. Returns whether live settings changed.
+   */
+  public boolean delete(@NonNull String id, Function<String, SharedPreferences> prefs) {
+    synchronized (LIFECYCLE_LOCK) {
+      SharedPreferences main = prefs.apply(SettingsCatalog.PREFS_MAIN);
+      SettingsProfileEntity replacement = null;
+      SettingsSnapshot snapshot = null;
+      if (id.equals(activeId(main))) {
+        for (SettingsProfileEntity profile : repository.getAll()) {
+          if (!id.equals(profile.id)) {
+            replacement = profile;
+            snapshot = snapshotOf(profile);
+            break;
+          }
+        }
+      }
+      if (repository.deleteById(id) == 0)
+        throw new IllegalStateException("Profile cannot be deleted");
+      if (replacement == null) return false;
+      snapshot.apply(prefs);
+      setActiveId(main, replacement.id);
+      return true;
+    }
   }
 
   /**

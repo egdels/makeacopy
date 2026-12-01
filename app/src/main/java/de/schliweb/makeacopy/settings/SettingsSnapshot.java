@@ -244,7 +244,9 @@ public final class SettingsSnapshot {
       return switch (type) {
         case BOOLEAN -> el.getAsJsonPrimitive().isBoolean() ? el.getAsBoolean() : null;
         case STRING -> el.getAsJsonPrimitive().isString() ? el.getAsString() : null;
-        case INT -> el.getAsJsonPrimitive().isNumber() ? el.getAsBigDecimal().intValueExact() : null;
+        case INT -> el.getAsJsonPrimitive().isNumber()
+            ? el.getAsBigDecimal().intValueExact()
+            : null;
         case FLOAT -> {
           if (!el.getAsJsonPrimitive().isNumber()) yield null;
           float value = el.getAsFloat();

@@ -49,7 +49,7 @@ public class DefaultSettingsProfileRepository implements SettingsProfileReposito
   }
 
   @Override
-  public void deleteById(String id) {
-    dao.deleteById(id);
+  public int deleteById(String id) {
+    return dao.deleteById(id);
   }
 }
