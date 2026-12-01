@@ -16,6 +16,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.content.SharedPreferences;
+import com.google.gson.JsonParser;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.Test;
@@ -145,9 +146,9 @@ public class SettingsSnapshotTest {
 
     String json = SettingsSnapshot.capture(this::source).toJson("4.7.0");
 
-    assertTrue(json, json.contains("\"version\": 1"));
-    assertTrue(json, json.contains("\"app\": \"4.7.0\""));
-    assertTrue(json, json.contains("\"export_options/skip_ocr\": true"));
+    String expected =
+        "{\"version\":1,\"app\":\"4.7.0\",\"settings\":{\"export_options/skip_ocr\":true}}";
+    assertEquals(JsonParser.parseString(expected), JsonParser.parseString(json));
   }
 
   @Test
@@ -180,6 +181,24 @@ public class SettingsSnapshotTest {
 
     assertEquals(Map.of("cache_cleanup_prefs/completed_scans_max_count", 1), snapshot.values());
     assertEquals(2, snapshot.version());
+  }
+
+  @Test
+  public void importingIgnoresNumbersThatDoNotFitThePreferenceType() {
+    // why: an invalid number must not silently become a different setting on import.
+    String json =
+        "{\"settings\":{"
+            + "\"cache_cleanup_prefs/completed_scans_max_count\":4294967297,"
+            + "\"crop_options/aspect_custom_w\":1e100,"
+            + "\"crop_options/aspect_custom_h\":1.5,"
+            + "\"export_options/skip_ocr\":true}}";
+
+    assertEquals(
+        Map.of("crop_options/aspect_custom_h", 1.5f, "export_options/skip_ocr", true),
+        SettingsSnapshot.fromJson(json).values());
+
+    String fractional = "{\"settings\":{\"cache_cleanup_prefs/completed_scans_max_count\":1.5}}";
+    assertEquals(Map.of(), SettingsSnapshot.fromJson(fractional).values());
   }
 
   @Test

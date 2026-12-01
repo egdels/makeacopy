@@ -138,6 +138,7 @@ public class SettingsCatalogTest {
   @Test
   public void everyPreferenceKeyInTheSourcesIsCatalogued() throws IOException {
     Map<String, String> found = preferenceKeysInSources();
+    assertTrue("catalog scan missed the known skip_ocr preference", found.containsKey("skip_ocr"));
     Set<String> known = new HashSet<>(SettingsCatalog.TRANSIENT_KEYS);
     for (SettingsCatalog.Setting s : SettingsCatalog.ALL) known.add(s.key());
     known.add(SettingsCatalog.PREFS_MAIN);
@@ -151,6 +152,7 @@ public class SettingsCatalogTest {
     for (Map.Entry<String, String> e : found.entrySet()) {
       if (!known.contains(e.getKey())) unknown.add(e.getKey() + " (" + e.getValue() + ")");
     }
+    // tq: allow absence-no-control The scan above must find the existing skip_ocr key.
     assertTrue(
         "Preference keys missing from SettingsCatalog.ALL or TRANSIENT_KEYS: " + unknown,
         unknown.isEmpty());

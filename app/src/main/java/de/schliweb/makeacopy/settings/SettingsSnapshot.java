@@ -244,10 +244,14 @@ public final class SettingsSnapshot {
       return switch (type) {
         case BOOLEAN -> el.getAsJsonPrimitive().isBoolean() ? el.getAsBoolean() : null;
         case STRING -> el.getAsJsonPrimitive().isString() ? el.getAsString() : null;
-        case INT -> el.getAsJsonPrimitive().isNumber() ? Integer.valueOf(el.getAsInt()) : null;
-        case FLOAT -> el.getAsJsonPrimitive().isNumber() ? Float.valueOf(el.getAsFloat()) : null;
+        case INT -> el.getAsJsonPrimitive().isNumber() ? el.getAsBigDecimal().intValueExact() : null;
+        case FLOAT -> {
+          if (!el.getAsJsonPrimitive().isNumber()) yield null;
+          float value = el.getAsFloat();
+          yield Float.isFinite(value) ? value : null;
+        }
       };
-    } catch (NumberFormatException e) {
+    } catch (ArithmeticException | NumberFormatException e) {
       return null;
     }
   }
