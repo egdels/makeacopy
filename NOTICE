@@ -50,11 +50,11 @@ dependency is added, removed or changes its license.
 
 10) Training Datasets (not redistributed)
 
-This project uses ideas and publicly available datasets for training and
-evaluation purposes only. No datasets, images, labels, or training
-checkpoints are included or redistributed in this repository. The trained
-corner model shipped with the app (see 12) contains weights learned from
-these datasets, but none of their images or labels.
+The datasets below were used to train and evaluate the corner model. No
+datasets, images, labels, or training checkpoints are included or
+redistributed in this repository or the app. The trained corner model
+shipped with the app (see 12) contains weights learned from these datasets,
+but none of their images or labels.
 
 The following datasets were used:
 
@@ -79,13 +79,19 @@ The following datasets were used:
      - Project: https://www.robots.ox.ac.uk/~vgg/data/dtd/
      - Reference: M. Cimpoi et al., "Describing Textures in the Wild"
        (CVPR 2014)
-     - License: No explicit license text is included in the original
-       dataset distribution.
-     - Usage: Used exclusively during internal training for background
-       diversification and robustness experiments (background replacement).
-     - Notes: The dataset and any images derived from it are not included
-       or redistributed as part of this repository or application.
-       This project does not ship any DTD images or derivatives.
+     - License: No license file is included in the dataset distribution.
+       The project page states that the data is made available to the
+       computer vision community for research purposes. The images were
+       originally collected from Google and Flickr; their copyright remains
+       with the respective authors.
+     - Usage: Background textures for training the shipped corner model
+       (see 12): SmartDoc backgrounds replaced with DTD textures
+       (training/scripts/augment_smartdoc_bg_dtd.py) and receipts composited
+       onto DTD backgrounds (training/scripts/synthesize_receipt_on_background.py).
+     - Notes: No DTD images, or images derived from them, are included in
+       this repository or the app, and they cannot be extracted from the
+       model. Whether the dataset's terms affect the trained weights is not
+       settled; downstream users should assess this for their own use.
 
 10.4) CORD Dataset (Consolidated Receipt Dataset)
      - Project: https://github.com/clovaai/cord
@@ -143,7 +149,11 @@ The following datasets were used:
       datasets listed in 10. The files are the ONNX export of the training
       run docquad_v6_rot40_from_v2_receipts, epoch 35, converted to the NCNN
       format with weights in single precision. They contain the trained
-      weights; the model is an independently created work.
+      weights. Earlier versions shipped the same weights as ONNX Runtime
+      model docquadnet256_trained_opset17.ort (SHA-256
+      f0f2f52d7d79ff02d346c8f9d0c9e903407366aeea1747cdcff160c401e3e72a).
+      The Apache License covers the author's own rights in the model; for
+      the training data, see 10.
 
 For full license texts, see the corresponding upstream repositories and their
 LICENSE files. The Apache License 2.0 for this project is provided in LICENSE.
