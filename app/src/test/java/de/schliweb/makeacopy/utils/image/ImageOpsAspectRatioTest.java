@@ -275,4 +275,52 @@ public class ImageOpsAspectRatioTest {
     Size s4 = fixed(ok, Double.NaN);
     assertEquals(1.0, s4.width, 0.0);
   }
+
+  /**
+   * Hand-set corners that no rectangle projects to made the projective estimate ask for a
+   * 4063x92934 target (1.4 GB) on a 4096x3072 image; the page strip on the export screen then
+   * crashed in {@code RecordingCanvas.throwIfCannotDraw}. The budget keeps such a target drawable.
+   */
+  @Test
+  public void withinPixelBudget_unstableEstimate_staysDrawable() {
+    Point[] corners = {
+      new Point(19.4, 35.4), new Point(4081.5, 66.5), new Point(3993.5, 3000.6),
+      new Point(150.9, 2971.1)
+    };
+    Size raw = ImageOps.computeWarpTargetSize(corners, 4096, 3072);
+    assertTrue("raw target " + raw.width + "x" + raw.height, raw.width * raw.height * 4 > 100e6);
+    Size size = ImageOps.withinPixelBudget(raw);
+    assertTrue(size.width * size.height <= ImageOps.MAX_TARGET_PIXELS);
+  }
+
+  /** No quad near the image corners may ask for more pixels than a Canvas draws. */
+  @Test
+  public void computeWarpTargetSize_randomQuads_stayDrawable() {
+    int w = 4096;
+    int h = 3072;
+    java.util.Random r = new java.util.Random(1);
+    for (double jitter : new double[] {0.05, 0.1, 0.2, 0.3}) {
+      for (int i = 0; i < 20000; i++) {
+        Point[] corners = {
+          new Point(r.nextDouble() * jitter * w, r.nextDouble() * jitter * h),
+          new Point(w - r.nextDouble() * jitter * w, r.nextDouble() * jitter * h),
+          new Point(w - r.nextDouble() * jitter * w, h - r.nextDouble() * jitter * h),
+          new Point(r.nextDouble() * jitter * w, h - r.nextDouble() * jitter * h)
+        };
+        Size size = ImageOps.withinPixelBudget(ImageOps.computeWarpTargetSize(corners, w, h));
+        assertTrue(
+            "target " + size.width + "x" + size.height,
+            size.width * size.height <= ImageOps.MAX_TARGET_PIXELS);
+      }
+    }
+  }
+
+  @Test
+  public void withinPixelBudget_keepsSmallSizesAndTheRatioOfLargeOnes() {
+    Size small = new Size(4096, 3072);
+    assertEquals(small, ImageOps.withinPixelBudget(small));
+    Size capped = ImageOps.withinPixelBudget(new Size(4000, 8000));
+    assertTrue(capped.width * capped.height <= ImageOps.MAX_TARGET_PIXELS);
+    assertEquals(0.5, capped.width / capped.height, 0.001);
+  }
 }

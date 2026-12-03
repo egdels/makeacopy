@@ -101,6 +101,40 @@ public class ExportPagesAdapter extends RecyclerView.Adapter<ExportPagesAdapter.
     if (key != null && bmp != null && !bmp.isRecycled()) THUMB_CACHE.put(key, bmp);
   }
 
+  /** Longer edge of a thumbnail made from an in-memory page, enough for the 96x128 dp cell. */
+  private static final int MEMORY_THUMB_MAX_EDGE = 384;
+
+  /**
+   * A small copy of the in-memory page {@code page}, rotated by {@code deg} (the in-memory bitmap
+   * is not yet rotated), cached per page bitmap. {@code null} when the page bitmap is recycled or
+   * the copy cannot be made.
+   */
+  private static Bitmap inMemoryThumb(CompletedScan s, Bitmap page, int deg) {
+    if (page == null || page.isRecycled()) return null;
+    int norm = ((deg % 360) + 360) % 360;
+    String key = "mem:" + s.id() + ":" + System.identityHashCode(page) + ":" + norm;
+    Bitmap cached = ThumbCache_get(key);
+    if (cached != null) return cached;
+    try {
+      int w = page.getWidth();
+      int h = page.getHeight();
+      if (w <= 0 || h <= 0) return null;
+      float scale = Math.min(1f, MEMORY_THUMB_MAX_EDGE / (float) Math.max(w, h));
+      android.graphics.Matrix m = new android.graphics.Matrix();
+      m.postScale(scale, scale);
+      if (norm != 0) m.postRotate(norm);
+      Bitmap thumb = Bitmap.createBitmap(page, 0, 0, w, h, m, true);
+      // createBitmap hands back the source itself for an identity matrix; the cell must not hold
+      // the page bitmap, so take a copy the adapter owns
+      if (thumb == page) thumb = page.copy(Bitmap.Config.ARGB_8888, false);
+      ThumbCache_put(key, thumb);
+      return thumb;
+    } catch (Throwable t) {
+      // Recycled between the check and the copy, or out of memory: show the placeholder
+      return null;
+    }
+  }
+
   private static boolean setImageBitmapIfDrawable(@NonNull ImageView view, Bitmap bmp) {
     if (bmp == null || bmp.isRecycled()) {
       view.setImageResource(R.drawable.ic_image);
@@ -203,20 +237,9 @@ public class ExportPagesAdapter extends RecyclerView.Adapter<ExportPagesAdapter.
 
     Bitmap bmp = s.inMemoryBitmap();
     if (bmp != null) {
-      // Rotate in-memory bitmap according to rotationDeg (in-memory is not yet rotated)
-      if ((deg % 360) != 0) {
-        try {
-          android.graphics.Matrix m = new android.graphics.Matrix();
-          m.postRotate(deg);
-          Bitmap rotated =
-              android.graphics.Bitmap.createBitmap(
-                  bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
-          if (rotated != null) bmp = rotated;
-        } catch (Throwable ignore) {
-          // Best-effort; failure is non-critical
-        }
-      }
-      setImageBitmapIfDrawable(h.thumb, bmp);
+      // Never the page bitmap itself: it is full size, may exceed what a Canvas draws, and its
+      // owner may recycle it while this row is still on screen.
+      setImageBitmapIfDrawable(h.thumb, inMemoryThumb(s, bmp, deg));
     } else {
       String basePath = (s.thumbPath() != null) ? s.thumbPath() : s.filePath();
       String cacheKey =

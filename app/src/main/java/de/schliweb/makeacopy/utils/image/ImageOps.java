@@ -579,6 +579,43 @@ public final class ImageOps {
       @androidx.annotation.Nullable Double targetShortOverLong,
       int srcWidth,
       int srcHeight) {
+    return withinPixelBudget(
+        computeUnboundedTargetSize(corners, mode, targetShortOverLong, srcWidth, srcHeight));
+  }
+
+  /**
+   * Upper bound for the pixels of a warp target: as many as the largest image the app decodes
+   * ({@link ImageLoader#MAX_EDGE} squared, 64 MB as ARGB_8888). A larger target holds no more
+   * detail than the source, and above 100 MB a Canvas refuses to draw the bitmap.
+   */
+  static final long MAX_TARGET_PIXELS = (long) ImageLoader.MAX_EDGE * ImageLoader.MAX_EDGE;
+
+  /** {@code size} scaled down uniformly until it holds at most {@link #MAX_TARGET_PIXELS}. */
+  static Size withinPixelBudget(Size size) {
+    double pixels = size.width * size.height;
+    if (!(pixels > MAX_TARGET_PIXELS)) return size;
+    double s = Math.sqrt(MAX_TARGET_PIXELS / pixels);
+    int w = Math.max(1, (int) Math.floor(size.width * s));
+    int h = Math.max(1, (int) Math.floor(size.height * s));
+    Log.w(
+        TAG,
+        "warp target "
+            + (long) size.width
+            + "x"
+            + (long) size.height
+            + " exceeds the pixel budget; using "
+            + w
+            + "x"
+            + h);
+    return new Size(w, h);
+  }
+
+  private static Size computeUnboundedTargetSize(
+      Point[] corners,
+      WarpMode mode,
+      @androidx.annotation.Nullable Double targetShortOverLong,
+      int srcWidth,
+      int srcHeight) {
     switch (mode) {
       case LEGACY_HEURISTIC:
         return computeWarpTargetSize(corners);
