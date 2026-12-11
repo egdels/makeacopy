@@ -70,6 +70,18 @@ public final class BackgroundOcr {
   }
 
   /**
+   * {@code candidate} if it is one of the {@code offered} language groups, else {@code fallback}.
+   * For a language read from the OCR view model, whose start value is no group at all.
+   */
+  static String offeredOrDefault(
+      String candidate,
+      java.util.Collection<String> offered,
+      java.util.function.Supplier<String> fallback) {
+    if (candidate != null && offered.contains(candidate.trim())) return candidate.trim();
+    return fallback.get();
+  }
+
+  /**
    * Hands the persisted page to the job runner. May be called from the thread that wrote the page;
    * the page must be in the registry already.
    */

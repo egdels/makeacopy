@@ -2783,21 +2783,13 @@ public class ExportFragment extends Fragment {
    */
   private String resolveOcrLanguage() {
     de.schliweb.makeacopy.ui.ocr.OCRViewModel.OcrUiState st = ocrViewModel.getState().getValue();
-    String lang = (st != null && st.language() != null) ? st.language() : null;
-    if (lang == null || lang.trim().isEmpty()) {
-      try {
-        lang =
-            requireContext()
-                .getSharedPreferences(OCR_PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(PREF_KEY_OCR_LANG, null);
-      } catch (Throwable ignore) {
-        // Best-effort; failure is non-critical
-      }
-    }
-    if (lang == null || lang.trim().isEmpty()) {
-      lang = OCRUtils.resolveEffectiveLanguage(lang);
-    }
-    return OCRUtils.withoutRetiredGroups(lang);
+    Context ctx = requireContext();
+    // The view model starts with "eng", which is no language group; only the OCR screen or the
+    // picker here puts a real choice into it.
+    return BackgroundOcr.offeredOrDefault(
+        OCRUtils.withoutRetiredGroups(st != null ? st.language() : null),
+        java.util.Arrays.asList(OcrModelManager.getAvailableLanguageCodes(ctx)),
+        () -> BackgroundOcr.language(ctx));
   }
 
   /**
@@ -2885,7 +2877,10 @@ public class ExportFragment extends Fragment {
       labels.add(getString(R.string.ocr_batch_option_all));
       actions.add(this::startOcrAll);
     }
-    labels.add(getString(R.string.ocr_batch_option_language, resolveOcrLanguage()));
+    labels.add(
+        getString(
+            R.string.ocr_batch_option_language,
+            OCRUtils.codeToDisplayName(requireContext(), resolveOcrLanguage())));
     actions.add(() -> showOcrLanguagePicker(position));
     if (FeatureFlags.isOcrReviewEnabled() && hasReviewableOcr(cur.get(position))) {
       labels.add(getString(R.string.ocr_batch_option_review));

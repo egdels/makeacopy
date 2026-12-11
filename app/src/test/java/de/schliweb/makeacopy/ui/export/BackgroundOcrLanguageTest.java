@@ -35,6 +35,23 @@ public class BackgroundOcrLanguageTest {
     assertEquals("latin", BackgroundOcr.pickLanguage(null, "arabic", "latin"::equals));
   }
 
+  /**
+   * The export screen showed "OCR language (eng)" when the OCR screen had not been opened: "eng"
+   * is the view model's start value and no language group.
+   */
+  @Test
+  public void viewModelStartValue_isNoChoice() {
+    java.util.List<String> offered = java.util.List.of("latin", "eslav", "arabic");
+    assertEquals("eslav", BackgroundOcr.offeredOrDefault("eng", offered, () -> "eslav"));
+    assertEquals("latin", BackgroundOcr.offeredOrDefault(null, offered, () -> "latin"));
+  }
+
+  @Test
+  public void offeredLanguageFromTheViewModel_wins() {
+    java.util.List<String> offered = java.util.List.of("latin", "eslav", "arabic");
+    assertEquals("arabic", BackgroundOcr.offeredOrDefault("arabic", offered, () -> "latin"));
+  }
+
   @Test
   public void onlyAPageStillWaitingWithoutTextCountsAsInterrupted() {
     assertTrue(BackgroundOcr.isInterrupted(page(null, CompletedScan.STATUS_OCR_PENDING)));
