@@ -1,4 +1,6 @@
 MakeACopy 4.11.0
-* Better OCR on phone photos and small print: lines the text recognition is unsure of are read a second time by a newer model (PP-OCRv6), and the surer reading is kept. OCR takes slightly longer; the app is about 11 MB larger.
-* Changed: "English (Paddle)" is no longer an OCR language of its own. English is read under "Latin script"; a saved choice moves there.
-* Fixed: crash on the export screen when unusually placed crop corners made a page extremely large.
+* Better OCR on phone photos and small print: lines the OCR is unsure of are read again by a newer model (PP-OCRv6). OCR takes slightly longer; the app is about 11 MB larger.
+* Changed: English is read under "Latin script"; "English (Paddle)" is gone, a saved choice moves there.
+* Fixed: crash on the export screen with an extremely large page.
+* Fixed: opening a file no longer starts the camera.
+* Fixed: the OCR menu on the export screen ignored the saved language.
