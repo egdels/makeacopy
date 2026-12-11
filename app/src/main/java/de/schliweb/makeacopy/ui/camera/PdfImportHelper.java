@@ -78,6 +78,21 @@ final class PdfImportHelper {
       @NonNull Uri pdfUri,
       @NonNull PdfBitmapCallback callback,
       @androidx.annotation.Nullable PdfPagesCallback pagesCallback) {
+    handlePdfImport(fragment, pdfUri, callback, pagesCallback, null);
+  }
+
+  /**
+   * As above; {@code onAbandoned} runs on the main thread when the import ends here without a page
+   * for either callback: the PDF cannot be opened or is empty, or the page selection is closed
+   * without a choice.
+   */
+  static void handlePdfImport(
+      @NonNull Fragment fragment,
+      @NonNull Uri pdfUri,
+      @NonNull PdfBitmapCallback callback,
+      @androidx.annotation.Nullable PdfPagesCallback pagesCallback,
+      @androidx.annotation.Nullable Runnable onAbandoned) {
+    final Runnable abandoned = onAbandoned != null ? onAbandoned : () -> {};
     new Thread(
             () -> {
               ParcelFileDescriptor pfd = null;
@@ -90,11 +105,13 @@ final class PdfImportHelper {
                 if (pfd == null) {
                   runOnUiThread(
                       fragment,
-                      () ->
-                          UIUtils.showToast(
-                              fragment.requireContext(),
-                              R.string.error_cannot_open_pdf,
-                              Toast.LENGTH_SHORT));
+                      () -> {
+                        UIUtils.showToast(
+                            fragment.requireContext(),
+                            R.string.error_cannot_open_pdf,
+                            Toast.LENGTH_SHORT);
+                        abandoned.run();
+                      });
                   return;
                 }
 
@@ -104,11 +121,13 @@ final class PdfImportHelper {
                 if (pageCount == 0) {
                   runOnUiThread(
                       fragment,
-                      () ->
-                          UIUtils.showToast(
-                              fragment.requireContext(),
-                              R.string.error_pdf_empty,
-                              Toast.LENGTH_SHORT));
+                      () -> {
+                        UIUtils.showToast(
+                            fragment.requireContext(),
+                            R.string.error_pdf_empty,
+                            Toast.LENGTH_SHORT);
+                        abandoned.run();
+                      });
                   return;
                 }
 
@@ -122,17 +141,19 @@ final class PdfImportHelper {
                       fragment,
                       () ->
                           showPageSelectionDialog(
-                              fragment, pdfUri, pageCount, callback, pagesCallback));
+                              fragment, pdfUri, pageCount, callback, pagesCallback, abandoned));
                 }
               } catch (IOException | SecurityException e) {
                 Log.e(TAG, "PDF import error", e);
                 runOnUiThread(
                     fragment,
-                    () ->
-                        UIUtils.showToast(
-                            fragment.requireContext(),
-                            R.string.error_pdf_import_failed,
-                            Toast.LENGTH_SHORT));
+                    () -> {
+                      UIUtils.showToast(
+                          fragment.requireContext(),
+                          R.string.error_pdf_import_failed,
+                          Toast.LENGTH_SHORT);
+                      abandoned.run();
+                    });
               } finally {
                 try {
                   if (renderer != null) renderer.close();
@@ -192,10 +213,13 @@ final class PdfImportHelper {
       @NonNull Uri pdfUri,
       int pageCount,
       @NonNull PdfBitmapCallback callback,
-      @androidx.annotation.Nullable PdfPagesCallback pagesCallback) {
+      @androidx.annotation.Nullable PdfPagesCallback pagesCallback,
+      @NonNull Runnable onAbandoned) {
     if (!fragment.isAdded()) return;
 
     final boolean multiSelect = pagesCallback != null;
+    // Set before a dismiss that hands pages on; any other dismiss gave the import up
+    final boolean[] pagesChosen = {false};
 
     // Inflate custom dialog layout
     View dialogView =
@@ -218,6 +242,10 @@ final class PdfImportHelper {
       builder.setPositiveButton(R.string.pdf_import_zero_pages, null);
     }
     AlertDialog dialog = builder.create();
+    dialog.setOnDismissListener(
+        d -> {
+          if (!pagesChosen[0]) onAbandoned.run();
+        });
 
     // Create adapter with page selection callback
     PdfPageThumbnailAdapter adapter =
@@ -227,6 +255,7 @@ final class PdfImportHelper {
             multiSelect
                 ? null
                 : selectedPage -> {
+                  pagesChosen[0] = true;
                   dialog.dismiss();
                   renderSinglePageAsync(fragment, pdfUri, selectedPage, callback);
                 });
@@ -270,6 +299,7 @@ final class PdfImportHelper {
                   v -> {
                     java.util.List<Integer> selected = adapter.getSelectedIndices();
                     if (selected.isEmpty()) return;
+                    pagesChosen[0] = true;
                     dialog.dismiss();
                     // Every confirmed selection from the multi-page dialog goes through the
                     // page-import path — also for exactly one selected page. The legacy

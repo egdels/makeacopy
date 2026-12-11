@@ -219,6 +219,15 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   private boolean lowLightPromptShown = false;
   private long lastPromptTime = 0;
   private boolean isLowLightDialogVisible = false;
+
+  /**
+   * True while a file shared into the app or picked with "Load" is being imported. A shared file
+   * always arrives on a fresh camera screen that is only a stopover on the way to crop or export:
+   * until the import is given up, the camera is not started, its permission is not asked for and
+   * the low-light prompt stays away (issue #109).
+   */
+  private boolean importInProgress = false;
+
   private ActivityResultLauncher<String> requestPermissionLauncher;
   private ActivityResultLauncher<Intent> pickImageLauncher;
   private OrientationEventListener orientationListener;
@@ -293,7 +302,12 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     // If MainActivity received a shared image/PDF (ACTION_SEND / ACTION_VIEW),
     // route it through the existing import pipeline. Posted to the view so that
     // the navigation graph and bindings are fully ready.
-    consumePendingShareIfAny();
+    importInProgress = consumePendingShareIfAny();
+    if (importInProgress) {
+      // Nothing here is ready yet: no "camera ready" text and no torch button behind the import
+      binding.textCamera.setVisibility(View.INVISIBLE);
+      binding.buttonFlash.setVisibility(View.GONE);
+    }
 
     // DocQuad runner is now injected via Hilt (docQuadRunner field).
     // No proactive loading needed — the singleton is created eagerly by the DI container.
@@ -315,11 +329,12 @@ public class CameraFragment extends Fragment implements SensorEventListener {
         .observe(
             getViewLifecycleOwner(),
             granted -> {
-              if (granted) {
+              // Not behind an import: abandonImport() asks again when the user stays here
+              if (granted && !importInProgress) {
                 initializeCamera();
               }
             });
-    checkCameraPermission();
+    if (!importInProgress) checkCameraPermission();
 
     // Only capability detection here; registration happens in onResume (3)
     initLightSensor();
@@ -2395,7 +2410,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
    * during dialog creation/show is caught and logged.
    */
   private void showLowLightPrompt() {
-    if (!isAdded() || binding == null || isLowLightDialogVisible) return;
+    if (!isAdded() || binding == null || isLowLightDialogVisible || importInProgress) return;
     long now = System.currentTimeMillis();
     if (lowLightPromptShown || (now - lastPromptTime) < MIN_TIME_BETWEEN_PROMPTS) return;
     if (!isLowLightPromptEnabled()) return;
@@ -4014,7 +4029,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
         try {
           Navigation.findNavController(requireView()).navigate(dest);
         } catch (IllegalArgumentException | IllegalStateException ignored) {
-          // Best-effort; failure is non-critical
+          abandonImport();
         }
       }
     }
@@ -4022,7 +4037,10 @@ public class CameraFragment extends Fragment implements SensorEventListener {
 
   /** Delegates PDF import to {@link PdfImportHelper}. */
   private void handlePdfImport(Uri pdfUri) {
-    PdfImportHelper.handlePdfImport(this, pdfUri, this::processPdfBitmap, this::processPdfPages);
+    // Also for a PDF picked with "Load": no low-light prompt on top of the page selection
+    importInProgress = true;
+    PdfImportHelper.handlePdfImport(
+        this, pdfUri, this::processPdfBitmap, this::processPdfPages, this::abandonImport);
   }
 
   /**
@@ -4072,7 +4090,11 @@ public class CameraFragment extends Fragment implements SensorEventListener {
                   java.util.List<de.schliweb.makeacopy.ui.export.session.CompletedScan> imported,
               int failedCount,
               boolean cancelled) {
-            if (!isAdded() || imported.isEmpty()) return;
+            if (!isAdded()) return;
+            if (imported.isEmpty()) {
+              abandonImport();
+              return;
+            }
             sessionVm.addAll(imported);
             Context ctx = getContext();
             if (ctx != null) {
@@ -4083,7 +4105,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
             try {
               Navigation.findNavController(requireView()).navigate(R.id.navigation_export);
             } catch (IllegalArgumentException | IllegalStateException ignored) {
-              // Best-effort; failure is non-critical
+              abandonImport();
             }
           }
         });
@@ -4095,10 +4117,10 @@ public class CameraFragment extends Fragment implements SensorEventListener {
    * (image -> crop, PDF -> page selection -> crop). The Uri is cleared after consumption so it is
    * processed only once per share.
    */
-  private void consumePendingShareIfAny() {
-    if (cameraViewModel == null) return;
+  private boolean consumePendingShareIfAny() {
+    if (cameraViewModel == null) return false;
     Uri uri = cameraViewModel.getPendingShareUri();
-    if (uri == null) return;
+    if (uri == null) return false;
     String mime = cameraViewModel.getPendingShareMime();
     cameraViewModel.clearPendingShare();
 
@@ -4111,7 +4133,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     }
     if (mime == null) {
       UIUtils.showToast(requireContext(), R.string.error_unknown_file_type, Toast.LENGTH_SHORT);
-      return;
+      return false;
     }
 
     // Defer to the next UI tick so that NavController and view bindings are ready.
@@ -4127,6 +4149,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
           } else {
             UIUtils.showToast(
                 requireContext(), R.string.error_unsupported_file_type, Toast.LENGTH_SHORT);
+            abandonImport();
           }
         };
     if (root != null) {
@@ -4134,11 +4157,29 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     } else {
       action.run();
     }
+    return true;
+  }
+
+  /**
+   * The import ended without leaving this screen (cancelled, unreadable file, nothing imported):
+   * the camera screen is now what the user works with, so start what was held back.
+   */
+  private void abandonImport() {
+    if (!importInProgress) return;
+    importInProgress = false;
+    if (!isAdded() || binding == null) return;
+    binding.textCamera.setVisibility(View.VISIBLE);
+    // A running camera (import started with "Load") is left alone
+    if (cameraProvider == null) checkCameraPermission();
   }
 
   /** Processes a bitmap from PDF and feeds it into the normal workflow (Crop → OCR → Export). */
   private void processPdfBitmap(Bitmap bitmap) {
-    if (bitmap == null || !isAdded()) return;
+    if (!isAdded()) return;
+    if (bitmap == null) {
+      abandonImport();
+      return;
+    }
 
     // Reset for new scan
     if (cropViewModel != null) {
@@ -4167,7 +4208,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     try {
       Navigation.findNavController(requireView()).navigate(dest);
     } catch (IllegalArgumentException | IllegalStateException ignored) {
-      // Best-effort; failure is non-critical
+      abandonImport();
     }
   }
 }
