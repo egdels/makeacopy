@@ -1,0 +1,3 @@
+MakeACopy 4.11.1
+* Fixed: when editing OCR text in the review, the keyboard no longer covers the lower lines.
+* Fixed: the keyboard closes when leaving the Text tab of the review, so Back and Save stay reachable.
