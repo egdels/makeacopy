@@ -254,6 +254,10 @@ public class OcrReviewFragment extends Fragment {
   @Nullable private EditText textModeEditor;
   @Nullable private View overlayContainer;
   @Nullable private View textModeContainer;
+
+  /** Soft input mode of the window before this screen asked for "resize". */
+  @Nullable private Integer previousSoftInputMode;
+
   @Nullable private View documentModeContainer;
   @Nullable private View minimapCard;
   // Only set when the minimap card placeholder exists
@@ -297,6 +301,7 @@ public class OcrReviewFragment extends Fragment {
     bindStatusChips(toolbar);
     viewModel.getDoc().observe(getViewLifecycleOwner(), this::onDocChanged);
     setupBottomButtons(root);
+    setupKeyboardInsets(root);
     setupModeSwitch(root);
     setupTextEditorWriteBack();
     setupViewportSync();
@@ -337,6 +342,40 @@ public class OcrReviewFragment extends Fragment {
     requireActivity()
         .getOnBackPressedDispatcher()
         .addCallback(getViewLifecycleOwner(), backCallback);
+  }
+
+  /**
+   * Keeps the text editor above the keyboard. The window draws edge to edge, so nothing resizes on
+   * its own: the editor gets the keyboard height as bottom padding, minus the bottom bar that
+   * already sits between the editor and the lower screen edge.
+   */
+  @SuppressWarnings("deprecation") // still the only way to get keyboard insets on Android 10
+  private void setupKeyboardInsets(View root) {
+    View editorContainer = textModeContainer;
+    if (editorContainer == null) return;
+    android.view.Window window = requireActivity().getWindow();
+    previousSoftInputMode = window.getAttributes().softInputMode;
+    // Without "resize" the window pans instead, and below Android 11 reports no keyboard insets
+    window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    View buttonContainer = root.findViewById(R.id.button_container);
+    androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(
+        editorContainer,
+        (v, insets) -> {
+          int keyboard = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom;
+          int bar = buttonContainer != null ? buttonContainer.getHeight() : 0;
+          int bottom = keyboardOverlap(keyboard, bar);
+          if (v.getPaddingBottom() != bottom) {
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), bottom);
+          }
+          return insets;
+        });
+  }
+
+  /**
+   * Height by which a keyboard covers a view that ends {@code spaceBelow} above the screen edge.
+   */
+  static int keyboardOverlap(int keyboardHeight, int spaceBelow) {
+    return Math.max(0, keyboardHeight - spaceBelow);
   }
 
   /** Bottom Button Container (BACK/SAVE) wiring. */
@@ -582,6 +621,14 @@ public class OcrReviewFragment extends Fragment {
     setVisible(textModeContainer, showText);
     setVisible(documentModeContainer, showDocument);
 
+    if (!showText && textModeEditor != null) {
+      // The keyboard belongs to the editor; left open it would cover the bottom bar
+      textModeEditor.clearFocus();
+      androidx.core.view.WindowInsetsControllerCompat controller =
+          androidx.core.view.WindowCompat.getInsetsController(
+              requireActivity().getWindow(), textModeEditor);
+      controller.hide(androidx.core.view.WindowInsetsCompat.Type.ime());
+    }
     if (showLayout) syncLayoutFromDocumentOverlay();
     if (showText && textModeEditor != null) {
       // Sync text editor with current document when switching to text mode
@@ -2045,6 +2092,10 @@ public class OcrReviewFragment extends Fragment {
   public void onDestroyView() {
     super.onDestroyView();
     editorHandler.removeCallbacksAndMessages(null);
+    if (previousSoftInputMode != null && getActivity() != null) {
+      getActivity().getWindow().setSoftInputMode(previousSoftInputMode);
+    }
+    previousSoftInputMode = null;
     // Release toolbar chip references to avoid leaking the action view
     chipWords = null;
     chipLow = null;
