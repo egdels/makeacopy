@@ -1952,7 +1952,10 @@ public class ExportFragment extends Fragment {
     cropViewModel.setOriginalImageBitmap(null);
     cropViewModel.setImageLoaded(false);
     if (exportSessionViewModel != null) exportSessionViewModel.setInitial(null);
-    Navigation.findNavController(requireView()).navigate(R.id.navigation_camera);
+    // Like every other way back to the camera: the screens of the scan just saved leave the back
+    // stack. Without popUpTo each automatic new scan left a camera and an export screen behind,
+    // with their threads and bitmaps, and the app grew slower scan by scan.
+    navigateToCamera(requireView());
   }
 
   // Centralized default base-name derivation used for PDF/JPEG/ZIP/TXT
