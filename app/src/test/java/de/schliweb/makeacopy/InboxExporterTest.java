@@ -107,4 +107,28 @@ public class InboxExporterTest {
       assertFalse("Base name for " + template + " should not be empty", baseName.isEmpty());
     }
   }
+
+  @Test
+  public void uniqueFileName_freeName_isUsedAsIs() {
+    assertEquals(
+        "2026-03-04_scan.pdf",
+        InboxExporter.uniqueFileName(java.util.Set.of(), "2026-03-04_scan", ".pdf"));
+  }
+
+  @Test
+  public void uniqueFileName_takenNames_getTheNextFreeNumber() {
+    java.util.Set<String> taken =
+        java.util.Set.of("2026-03-04_scan.pdf", "2026-03-04_scan_2.pdf", "2026-03-04_scan.txt");
+    assertEquals(
+        "2026-03-04_scan_3.pdf", InboxExporter.uniqueFileName(taken, "2026-03-04_scan", ".pdf"));
+    // Another extension does not count as taken.
+    assertEquals(
+        "2026-03-04_scan_2.txt", InboxExporter.uniqueFileName(taken, "2026-03-04_scan", ".txt"));
+  }
+
+  @Test
+  public void uniqueFileName_gapIsFilled() {
+    java.util.Set<String> taken = java.util.Set.of("a.pdf", "a_3.pdf");
+    assertEquals("a_2.pdf", InboxExporter.uniqueFileName(taken, "a", ".pdf"));
+  }
 }

@@ -10,11 +10,16 @@
 package de.schliweb.makeacopy.utils.export;
 
 import android.content.Context;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.DocumentsContract;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.documentfile.provider.DocumentFile;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Utility for exporting files into the configured Inbox directory using the Storage Access
@@ -73,6 +78,11 @@ public final class InboxExporter {
    * Resolves a unique file name inside the given directory by appending {@code _2}, {@code _3}, …
    * when a file with the same name already exists.
    *
+   * <p>The directory is listed once, in a single query for the names only. Asking {@link
+   * DocumentFile#findFile} per candidate listed the whole directory each time, so the n-th inbox
+   * file of a day cost n listings of a folder that keeps growing.
+   *
+   * @param context context for the content resolver
    * @param directory the target directory
    * @param baseName the desired base name without extension (e.g. {@code "2026-03-04_scan"})
    * @param extension the file extension including the dot (e.g. {@code ".pdf"})
@@ -81,19 +91,61 @@ public final class InboxExporter {
    */
   @NonNull
   public static String resolveUniqueFileName(
-      @NonNull DocumentFile directory, @NonNull String baseName, @NonNull String extension) {
+      @NonNull Context context,
+      @NonNull DocumentFile directory,
+      @NonNull String baseName,
+      @NonNull String extension) {
+    return uniqueFileName(existingNames(context, directory), baseName, extension);
+  }
+
+  /**
+   * The first of {@code baseName + extension}, {@code baseName_2 + extension}, … that is not in
+   * {@code taken}.
+   */
+  @VisibleForTesting
+  @NonNull
+  public static String uniqueFileName(
+      @NonNull Set<String> taken, @NonNull String baseName, @NonNull String extension) {
     String candidate = baseName + extension;
-    if (directory.findFile(candidate) == null) {
+    if (!taken.contains(candidate)) {
       return candidate;
     }
     for (int i = 2; i < 10000; i++) {
       candidate = baseName + "_" + i + extension;
-      if (directory.findFile(candidate) == null) {
+      if (!taken.contains(candidate)) {
         return candidate;
       }
     }
     // Extremely unlikely fallback: use timestamp
     return baseName + "_" + System.currentTimeMillis() + extension;
+  }
+
+  /** The display names of the directory's children, in one query. */
+  @NonNull
+  private static Set<String> existingNames(
+      @NonNull Context context, @NonNull DocumentFile directory) {
+    Set<String> names = new HashSet<>();
+    Uri dirUri = directory.getUri();
+    Uri children =
+        DocumentsContract.buildChildDocumentsUriUsingTree(
+            dirUri, DocumentsContract.getDocumentId(dirUri));
+    try (Cursor c =
+        context
+            .getContentResolver()
+            .query(
+                children,
+                new String[] {DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                null,
+                null,
+                null)) {
+      if (c != null) {
+        while (c.moveToNext()) {
+          String name = c.getString(0);
+          if (name != null) names.add(name);
+        }
+      }
+    }
+    return names;
   }
 
   /**
@@ -136,7 +188,7 @@ public final class InboxExporter {
         Log.w(TAG, "Inbox directory not accessible");
         return null;
       }
-      String fileName = resolveUniqueFileName(dir, baseName, extension);
+      String fileName = resolveUniqueFileName(context, dir, baseName, extension);
       DocumentFile newFile = dir.createFile(mimeType, fileName);
       if (newFile == null) {
         Log.w(TAG, "Failed to create file in inbox");
