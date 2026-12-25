@@ -387,9 +387,9 @@ public class A11yStateMachineTest {
   @Test
   public void lowQuality_preventsReadyTransition() {
     PointF[] quad = makePlausibleQuad();
-    // Quality below READY_QGEOM_MIN (0.80)
+    // Quality below READY_QGEOM_MIN (0.55) while the hint is still OK: at the edge of the band
     FramingResult lowQualityFr =
-        new FramingResult(0.70f, 0f, 0f, 1f, 0f, 0f, GuidanceHint.OK, true);
+        new FramingResult(0.52f, 0f, 0f, 1f, 0f, 0f, GuidanceHint.OK, true);
 
     feedFrames(30, quad, lowQualityFr, 0, 200);
 

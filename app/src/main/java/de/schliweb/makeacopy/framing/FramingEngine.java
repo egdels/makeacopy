@@ -140,13 +140,17 @@ public class FramingEngine {
       hint = GuidanceHint.OK;
     }
 
-    // Quality: simple inverse of combined deviations (crude, bounded to [0..1])
+    // Quality: inverse of the largest deviation, each measured against its tolerance: 0 when ideal,
+    // 1 at the edge of the band in which the hint is OK, so quality is 1 for an ideal document and
+    // 0.5 at the edge of the band. The scale deviation used to be scaleRatio / SCALE_BACK resp.
+    // SCALE_CLOSER / scaleRatio, which is about 0.83 even at the ideal size; quality then never
+    // rose above 0.545 and the accessibility state machine never reached READY.
     float devTilt = Math.max(tiltH, tiltV) / TILT_BAD; // >1 bad
     float devShift = Math.max(Math.abs(dxNorm), Math.abs(dyNorm)) / SHIFT_OK;
     float devScale =
-        (scaleRatio > 1f)
-            ? (scaleRatio / SCALE_BACK)
-            : (SCALE_CLOSER / Math.max(0.0001f, scaleRatio));
+        (scaleRatio >= 1f)
+            ? (scaleRatio - 1f) / (SCALE_BACK - 1f)
+            : (1f - scaleRatio) / (1f - SCALE_CLOSER);
     float dev = Math.max(0f, Math.max(devTilt, Math.max(devShift, devScale)));
     float quality = 1f / (1f + dev); // monotonically decreases with deviation
 

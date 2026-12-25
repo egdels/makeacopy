@@ -46,8 +46,12 @@ public class A11yStateMachine {
   /** How often OK can be repeated when stable (ms) */
   public static final long OK_REPEAT_MS = 5000;
 
-  /** Minimum quality (from FramingEngine) required for READY */
-  public static final float READY_QGEOM_MIN = 0.80f;
+  /**
+   * Minimum quality (from FramingEngine) required for READY. Quality is 1 for an ideal document and
+   * 0.5 at the edge of the band in which the hint is OK, so 0.55 asks for each deviation to stay
+   * within about 82 % of that band: dxNorm/dyNorm up to 0.098, tilt up to 0.082, scale 0.877–1.164.
+   */
+  public static final float READY_QGEOM_MIN = 0.55f;
 
   // --- States ---
 
