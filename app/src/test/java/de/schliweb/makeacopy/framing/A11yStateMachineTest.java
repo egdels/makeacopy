@@ -30,7 +30,7 @@ public class A11yStateMachineTest {
   public void event_hasExpectedCount() {
     // 4 system + 1 ready + 1 hold + 4 tilt + 4 move + 2 distance + 1 too_far + 2 orientation + 1 ok
     // = 20
-    assertEquals(20, A11yStateMachine.Event.values().length);
+    assertEquals(21, A11yStateMachine.Event.values().length);
   }
 
   @Test

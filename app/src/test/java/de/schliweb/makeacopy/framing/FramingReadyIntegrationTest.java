@@ -340,4 +340,84 @@ public class FramingReadyIntegrationTest {
     assertEquals(0, run.count(A11yStateMachine.Event.READY_ENTER));
     assertEquals(A11yStateMachine.State.DOC_ALIGNING, run.sm.getState());
   }
+
+  // ---- No "aligned" right before "ready" ----
+
+  @Test
+  public void backToTheMiddle_noOkBeforeReady_evenWhenAJitterFramePostponesReady() {
+    // Emulator run s567-en-1: back in the middle after a correction, the rate limit after
+    // HOLD_STILL ran out before the eight stable frames for READY, and "Document aligned" (with its
+    // own vibration) came 190 ms before "ready to capture". A single jitter frame postpones READY
+    // the same way here.
+    PointF[] mid = page(1f, 0f, 0f);
+    PointF[] out = page(1f, 0.14f, 0f);
+    Run run = new Run().feed(mid, 12).feed(out, 15);
+    int back = run.frame;
+    run.feed(mid, 3).feed(out, 1).feed(mid, 20);
+    assertEquals(A11yStateMachine.State.READY, run.sm.getState());
+    for (int i = 0; i < run.events.size(); i++) {
+      assertFalse(
+          "OK in frame " + run.frames.get(i) + ": " + run.events,
+          run.frames.get(i) > back && run.events.get(i) == A11yStateMachine.Event.OK);
+    }
+    assertEquals(2, run.count(A11yStateMachine.Event.READY_ENTER));
+  }
+
+  @Test
+  public void alignedButBelowTheReadyThreshold_stillGetsOk() {
+    // dxNorm 0.11 (quality 0.52): hint OK, READY never comes, so "Document aligned" is the only
+    // positive feedback and still comes, not more often than OK_REPEAT_MS.
+    Run run = new Run().feed(page(1f, 0.11f, 0f), 60);
+    int oks = run.count(A11yStateMachine.Event.OK);
+    assertTrue("OK events: " + run.events, oks >= 1);
+    long spanMs = 60 * FRAME_MS;
+    assertTrue("OK events: " + oks, oks <= spanMs / A11yStateMachine.OK_REPEAT_MS + 1);
+  }
+
+  // ---- Losing the document ----
+
+  @Test
+  public void pageGoneAfterReady_docLostOnceAfterSixFrames() {
+    Run run = new Run().feed(page(1f, 0f, 0f), 20);
+    int gone = run.frame;
+    run.feed(null, 60);
+    assertEquals(1, run.count(A11yStateMachine.Event.DOC_LOST));
+    assertEquals(gone + A11yStateMachine.K_DOC_LOST, run.firstFrameOf(A11yStateMachine.Event.DOC_LOST));
+    assertEquals(A11yStateMachine.State.NO_DOC, run.sm.getState());
+  }
+
+  @Test
+  public void pageGoneWhileAligning_docLostOnce() {
+    Run run = new Run().feed(page(1f, 0.3f, 0f), 20);
+    assertEquals(0, run.count(A11yStateMachine.Event.READY_ENTER));
+    run.feed(null, 30);
+    assertEquals(1, run.count(A11yStateMachine.Event.DOC_LOST));
+  }
+
+  @Test
+  public void shortDropout_noDocLost_andReadyStays() {
+    Run run = new Run().feed(page(1f, 0f, 0f), 20);
+    run.feed(null, A11yStateMachine.K_READY_EXIT - 1).feed(page(1f, 0f, 0f), 20);
+    assertEquals(A11yStateMachine.State.READY, run.sm.getState());
+    run.feed(null, A11yStateMachine.K_DOC_LOST - 1).feed(page(1f, 0f, 0f), 20);
+    assertEquals(0, run.count(A11yStateMachine.Event.DOC_LOST));
+  }
+
+  @Test
+  public void noDocumentFromTheStart_orAFlashOfOne_noDocLost() {
+    assertEquals(0, new Run().feed(null, 60).count(A11yStateMachine.Event.DOC_LOST));
+    // two frames: DOC_UNSTABLE only, never aligned
+    Run flash = new Run().feed(page(1f, 0f, 0f), A11yStateMachine.K_DOC_ENTER).feed(null, 60);
+    assertEquals(0, flash.count(A11yStateMachine.Event.DOC_LOST));
+  }
+
+  @Test
+  public void docLost_againAfterTheDocumentCameBack() {
+    Run run = new Run();
+    for (int c = 0; c < 3; c++) {
+      run.feed(page(1f, 0f, 0f), 15).feed(null, 15);
+    }
+    assertEquals(3, run.count(A11yStateMachine.Event.DOC_LOST));
+    assertEquals(3, run.count(A11yStateMachine.Event.READY_ENTER));
+  }
 }

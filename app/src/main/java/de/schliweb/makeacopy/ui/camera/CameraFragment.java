@@ -201,6 +201,13 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   private long lastA11yLowLightTs = 0L;
   private long lastVolumeShutterTs = 0L;
   private long lastA11yVolumeHintTs = 0L;
+
+  /**
+   * Delay of the volume-key tip after "ready to capture", so it queues behind the ready text (which
+   * is posted after the screen reader was interrupted).
+   */
+  private static final long A11Y_TIP_AFTER_READY_MS = 300L;
+
   // Overlay stabilization (jitter reduction)
   // Exponential smoothing for corners and hysteresis for visibility
   private android.graphics.PointF[] lastFilteredCorners = null; // in view coordinates
@@ -314,6 +321,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     binding.buttonPickImage.setOnClickListener(v -> launchImportPicker());
     binding.buttonCameraOptions.setOnClickListener(v -> showCameraOptions());
     setupVolumeKeyShutter(root);
+    applyA11yAnnouncementTargets();
     setupLibraryButton();
     setupReviewButtons();
 
@@ -532,6 +540,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   private void applyCameraOptionsToLivePreview(
       boolean analysisPref, boolean exposurePref, boolean manualFocusPref) {
     setLiveAnalysisEnabled(analysisPref);
+    applyA11yAnnouncementTargets();
     // Apply exposure compensation toggle immediately
     if (exposurePref) {
       setupExposureCompensation();
@@ -558,6 +567,24 @@ public class CameraFragment extends Fragment implements SensorEventListener {
         announce(R.string.a11y_camera_ready);
       }
     }
+  }
+
+  /**
+   * The screen root takes input focus (volume-key shutter), so TalkBack puts its focus there and
+   * reads the root's description: a fixed short label keeps that read short. Announcements must not
+   * change it — each change made TalkBack queue the text a second time and drop queued hints.
+   *
+   * <p>In Accessibility Mode the screen announces its status itself ("Camera ready …", guidance,
+   * "Processing image…"), so the status line is no live region there; otherwise TalkBack spoke
+   * "Initializing camera" and "Camera ready" a second time, delaying everything after it.
+   */
+  private void applyA11yAnnouncementTargets() {
+    if (binding == null) return;
+    binding.getRoot().setContentDescription(getString(R.string.title_camera));
+    binding.textCamera.setAccessibilityLiveRegion(
+        isAccessibilityModeEnabled()
+            ? View.ACCESSIBILITY_LIVE_REGION_NONE
+            : View.ACCESSIBILITY_LIVE_REGION_POLITE);
   }
 
   /** Intercept hardware volume keys in Accessibility Mode to trigger shutter. */
@@ -1834,12 +1861,8 @@ public class CameraFragment extends Fragment implements SensorEventListener {
                       if (now - lastA11yReadyAnnounceTs > 4000L) {
                         lastA11yReadyAnnounceTs = now;
                         announce(R.string.a11y_camera_ready);
-                        // Optional hint: volume keys act as shutter (announce once per session)
-                        if (now - lastA11yVolumeHintTs > 60000L) { // once per minute/session window
-                          lastA11yVolumeHintTs = now;
-                          binding.viewFinder.postDelayed(
-                              () -> announce(R.string.a11y_volume_shutter_hint), 1200);
-                        }
+                        // The volume-key tip follows the first "ready to capture" (see
+                        // onA11yGuidanceEvent): said here, it was dropped or delayed "ready".
                       }
                     }
                   });
@@ -1931,6 +1954,11 @@ public class CameraFragment extends Fragment implements SensorEventListener {
         imageAnalysis.clearAnalyzer();
       }
       binding.textCamera.setText(R.string.processing_image);
+      if (isAccessibilityModeEnabled()) {
+        // The status line is no live region in Accessibility Mode. The user just pressed the
+        // shutter: what was still being said (a tip, a hint) is over.
+        announce(R.string.processing_image, true);
+      }
 
       // PATCH A: robust target directory (externalFilesDir can be null; SD card / vendor-specific
       // devices)
@@ -3474,7 +3502,25 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     if (isAccessibilityModeEnabled()) {
       int resId = mapHintToRes(hint);
       if (resId != 0) {
-        runOnUiThreadSafe(() -> announce(resId));
+        // "Ready" and "document lost" are news that go stale within seconds: they replace what the
+        // screen reader is still saying or has queued instead of waiting behind it.
+        boolean urgent =
+            event == A11yStateMachine.Event.READY_ENTER || event == A11yStateMachine.Event.DOC_LOST;
+        runOnUiThreadSafe(() -> announce(resId, urgent));
+      }
+      // How to capture, once per session window, right where it is useful: after the first "ready"
+      if (event == A11yStateMachine.Event.READY_ENTER
+          && System.currentTimeMillis() - lastA11yVolumeHintTs > 60000L) {
+        lastA11yVolumeHintTs = System.currentTimeMillis();
+        runOnUiThreadSafe(
+            () -> {
+              if (binding != null) {
+                binding
+                    .getRoot()
+                    .postDelayed(
+                        () -> announce(R.string.a11y_volume_shutter_hint), A11Y_TIP_AFTER_READY_MS);
+              }
+            });
       }
     }
   }
@@ -3583,6 +3629,8 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     switch (event) {
       case READY_ENTER:
         return GuidanceHint.READY_ENTER;
+      case DOC_LOST:
+        return GuidanceHint.NO_DOCUMENT_DETECTED;
       case HOLD_STILL:
         return GuidanceHint.HOLD_STILL;
       case TILT_LEFT:
@@ -3868,13 +3916,24 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   }
 
   private void announce(int resId) {
+    announce(resId, false);
+  }
+
+  /**
+   * @param urgent replace what the screen reader is saying or has queued (see {@link
+   *     A11yUtils#announceInterrupting}) instead of queueing behind it
+   */
+  private void announce(int resId, boolean urgent) {
     runOnUiThreadSafe(
         () -> {
           if (binding == null || !isAdded()) return;
           View root = binding.getRoot();
           CharSequence text = getString(resId);
-          root.setContentDescription(text);
-          A11yUtils.announce(root, text);
+          if (urgent) {
+            A11yUtils.announceInterrupting(root, text);
+          } else {
+            A11yUtils.announce(root, text);
+          }
         });
   }
 

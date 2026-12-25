@@ -40,6 +40,14 @@ public class A11yStateMachine {
   /** Frames of bad conditions tolerated before exiting READY */
   public static final int K_READY_EXIT = 3;
 
+  /**
+   * Consecutive frames without a plausible document after which a document that was being aligned
+   * (or was ready) counts as lost and {@link Event#DOC_LOST} is announced once. Six frames are
+   * about 1.1 s at the analyzer cadence of about 180 ms: long enough to ride out a short detection
+   * dropout, short enough that the user still knows what they just did.
+   */
+  public static final int K_DOC_LOST = 6;
+
   /** Rate limit between spoken hints (ms) */
   public static final long RATE_LIMIT_MS = 1200;
 
@@ -82,6 +90,9 @@ public class A11yStateMachine {
 
     // Priority 2: READY
     READY_ENTER,
+
+    // Priority 2b: a document that was being aligned (or was ready) is gone (once, in NO_DOC)
+    DOC_LOST,
 
     // Priority 3: Hold still
     HOLD_STILL,
@@ -135,6 +146,11 @@ public class A11yStateMachine {
   private GuidanceHint lastStableHint = null;
   private int hintStableCount = 0;
 
+  // Document loss: consecutive frames without a plausible document, and whether a loss is due
+  // (armed once the document reached DOC_ALIGNING or READY, disarmed when DOC_LOST is emitted)
+  private int noDocFrames = 0;
+  private boolean docLostArmed = false;
+
   // --- Public API ---
 
   /** Reset the state machine to initial state. */
@@ -148,6 +164,8 @@ public class A11yStateMachine {
     lastOkTs = 0;
     lastStableHint = null;
     hintStableCount = 0;
+    noDocFrames = 0;
+    docLostArmed = false;
   }
 
   /** Get the current state. */
@@ -254,9 +272,13 @@ public class A11yStateMachine {
     // 6. State transitions with hysteresis
     State previousState = currentState;
     updateState(plausibleDoc, stableForGuidance, stableForReady, quality);
+    noDocFrames = plausibleDoc ? 0 : noDocFrames + 1;
+    if (currentState == State.DOC_ALIGNING || currentState == State.READY) {
+      docLostArmed = true;
+    }
 
     // 7. Determine event to emit (prioritized)
-    Event event = determineEvent(previousState, plausibleDoc, rawHint, nowMs);
+    Event event = determineEvent(previousState, plausibleDoc, rawHint, quality, nowMs);
 
     // 8. Emit event if allowed by rate limit
     if (event != null && listener != null) {
@@ -266,6 +288,8 @@ public class A11yStateMachine {
         lastEmittedEvent = event;
         if (event == Event.OK) {
           lastOkTs = nowMs;
+        } else if (event == Event.DOC_LOST) {
+          docLostArmed = false;
         }
       }
     }
@@ -360,7 +384,7 @@ public class A11yStateMachine {
   // --- Event determination with priority ---
 
   private Event determineEvent(
-      State previousState, boolean plausibleDoc, GuidanceHint rawHint, long nowMs) {
+      State previousState, boolean plausibleDoc, GuidanceHint rawHint, float quality, long nowMs) {
 
     // Priority 2: READY_ENTER (only on state transition)
     if (currentState == State.READY && previousState != State.READY) {
@@ -372,8 +396,11 @@ public class A11yStateMachine {
       return Event.HOLD_STILL;
     }
 
-    // In NO_DOC state: only orientation tips allowed
+    // In NO_DOC state: the loss of a document once, otherwise only orientation tips
     if (currentState == State.NO_DOC) {
+      if (docLostArmed && noDocFrames >= K_DOC_LOST) {
+        return Event.DOC_LOST;
+      }
       if (rawHint == GuidanceHint.ORIENTATION_PORTRAIT_TIP) {
         return Event.ORIENTATION_PORTRAIT_TIP;
       } else if (rawHint == GuidanceHint.ORIENTATION_LANDSCAPE_TIP) {
@@ -395,8 +422,11 @@ public class A11yStateMachine {
       // OK ("Document aligned") only while still aligning, and not more often than OK_REPEAT_MS.
       // In READY the user has heard "ready to capture"; OK would only repeat it in other words.
       // Corrections (tilt, move) still come in READY.
+      // Nor while the quality already meets READY_QGEOM_MIN: READY_ENTER follows within
+      // MIN_STABLE_FRAMES_READY frames, and "aligned" a moment before "ready" is one message too
+      // many (with a second vibration).
       if (event == Event.OK) {
-        if (currentState == State.READY) {
+        if (currentState == State.READY || quality >= READY_QGEOM_MIN) {
           return null;
         }
         if ((nowMs - lastOkTs) < OK_REPEAT_MS) {

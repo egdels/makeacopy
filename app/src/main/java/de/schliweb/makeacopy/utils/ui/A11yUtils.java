@@ -69,6 +69,45 @@ public final class A11yUtils {
     legacyAnnounce(view, text);
   }
 
+  /**
+   * Delay between interrupting the screen reader and the announcement, so the interruption is
+   * handled before the new text arrives and cannot cut it off.
+   */
+  static final long INTERRUPT_SETTLE_MS = 100L;
+
+  /**
+   * Like {@link #announce}, but for time-critical news (e.g. "ready to capture"): first stops what
+   * the screen reader is saying or still has queued, then announces. Without this, TalkBack speaks
+   * the text only after everything queued before it, which can take several seconds — by then the
+   * news may be stale.
+   *
+   * @param view the View from which the announcement originates; must not be null.
+   * @param text the text to announce; must not be null or empty.
+   */
+  public static void announceInterrupting(View view, CharSequence text) {
+    if (view == null || text == null || text.length() == 0) return;
+    AnnounceListener listener = sAnnounceListener;
+    if (listener != null) {
+      try {
+        listener.onAnnounce(text);
+      } catch (Exception ignored) {
+        // Best-effort; failure is non-critical
+      }
+    }
+
+    Context ctx = view.getContext();
+    if (ctx == null) return;
+    AccessibilityManager am =
+        (AccessibilityManager) ctx.getSystemService(Context.ACCESSIBILITY_SERVICE);
+    if (am == null || !am.isEnabled()) return;
+    try {
+      am.interrupt();
+    } catch (RuntimeException ignored) {
+      // Accessibility switched off in between: nothing to interrupt
+    }
+    view.postDelayed(() -> legacyAnnounce(view, text), INTERRUPT_SETTLE_MS);
+  }
+
   @SuppressWarnings("deprecation")
   private static void legacyAnnounce(View view, CharSequence text) {
     try {
