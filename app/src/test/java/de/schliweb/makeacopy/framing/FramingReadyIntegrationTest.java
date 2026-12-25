@@ -228,4 +228,116 @@ public class FramingReadyIntegrationTest {
     run.feed(bad, 1);
     assertFalse(run.sm.getState() == A11yStateMachine.State.READY);
   }
+
+  // ---- What is said in READY ----
+
+  @Test
+  public void noOkInReady_over60Frames() {
+    Run run = new Run().feed(page(1f, 0f, 0f), 60);
+    assertEquals(1, run.count(A11yStateMachine.Event.READY_ENTER));
+    for (int i = 0; i < run.events.size(); i++) {
+      if (run.events.get(i) == A11yStateMachine.Event.OK) {
+        assertEquals(
+            "OK in frame " + run.frames.get(i),
+            A11yStateMachine.State.DOC_ALIGNING,
+            run.statesAtEvent.get(i));
+        assertTrue(run.frames.get(i) < A11yStateMachine.MIN_STABLE_FRAMES_READY);
+      }
+    }
+  }
+
+  @Test
+  public void noOkInReady_whileTheQualityVariesInsideTheTolerance() {
+    Run run = new Run().feed(page(1f, 0f, 0f), 10);
+    for (int i = 0; i < 50; i++) {
+      float dx = (i % 5) * 0.02f; // 0 … 0.08, all inside the tolerance
+      run.feed(page(1f + (i % 3) * 0.04f, dx, (i % 4) * 0.02f), 1);
+    }
+    assertEquals(A11yStateMachine.State.READY, run.sm.getState());
+    assertEquals(1, run.count(A11yStateMachine.Event.READY_ENTER));
+    for (int i = 0; i < run.events.size(); i++) {
+      if (run.statesAtEvent.get(i) == A11yStateMachine.State.READY) {
+        assertFalse(
+            "OK in READY in frame " + run.frames.get(i),
+            run.events.get(i) == A11yStateMachine.Event.OK);
+      }
+    }
+  }
+
+  @Test
+  public void correctionsStillComeInReady() {
+    // READY in frame 8; wait past the rate limit, then two frames clearly tilted: still READY
+    // (K_READY_EXIT is 3), and the tilt hint is spoken.
+    Run run = new Run().feed(page(1f, 0f, 0f), 20);
+    run.feed(page(1f, 0f, 0.15f), A11yStateMachine.K_READY_EXIT - 1);
+    int last = run.events.size() - 1;
+    assertEquals(A11yStateMachine.Event.TILT_FORWARD, run.events.get(last));
+    assertEquals(A11yStateMachine.State.READY, run.statesAtEvent.get(last));
+  }
+
+  @Test
+  public void readyAgain_onlyAfterEightGoodFrames() {
+    // Worst case: three frames past the edge of the OK band (leaves READY), eight just inside the
+    // entry tolerance, repeated.
+    PointF[] in = page(1f, DX_MAX - 0.003f, 0f);
+    PointF[] out = page(1f, 0.13f, 0f);
+    Run run = new Run();
+    for (int c = 0; c < 10; c++) {
+      run.feed(out, A11yStateMachine.K_READY_EXIT);
+      run.feed(in, A11yStateMachine.MIN_STABLE_FRAMES_READY);
+    }
+    int prev = -1000;
+    for (int i = 0; i < run.events.size(); i++) {
+      if (run.events.get(i) != A11yStateMachine.Event.READY_ENTER) continue;
+      int f = run.frames.get(i);
+      assertTrue(
+          "READY_ENTER in frames " + prev + " and " + f,
+          f - prev >= A11yStateMachine.K_READY_EXIT + A11yStateMachine.MIN_STABLE_FRAMES_READY);
+      prev = f;
+    }
+  }
+
+  // ---- Leaving READY: only past the edge of the OK band (READY_QGEOM_EXIT) ----
+
+  @Test
+  public void betweenExitAndEntry_afterReady_staysReadyAndSilent() {
+    // dxNorm 0.11: quality 0.522, between READY_QGEOM_EXIT and READY_QGEOM_MIN, hint still OK
+    Run run = new Run().feed(page(1f, 0f, 0f), 10);
+    assertEquals(A11yStateMachine.State.READY, run.sm.getState());
+    int before = run.events.size();
+    run.feed(page(1f, 0.11f, 0f), 60);
+    assertEquals(A11yStateMachine.State.READY, run.sm.getState());
+    assertEquals("events after READY: " + run.events.subList(before, run.events.size()),
+        before, run.events.size());
+  }
+
+  @Test
+  public void pastTheEdgeOfTheOkBand_leavesReadyAfterThreeFrames_withAMoveHintAndNoOk() {
+    // dxNorm 0.13: quality 0.48, hint MOVE_RIGHT
+    Run run = new Run().feed(page(1f, 0f, 0f), 15);
+    assertEquals(A11yStateMachine.State.READY, run.sm.getState());
+    PointF[] out = page(1f, 0.13f, 0f);
+    run.feed(out, A11yStateMachine.K_READY_EXIT - 1);
+    assertEquals(A11yStateMachine.State.READY, run.sm.getState());
+    run.feed(out, 1);
+    assertEquals(A11yStateMachine.State.DOC_ALIGNING, run.sm.getState());
+    int exitFrame = run.frame;
+    run.feed(out, 40);
+    boolean moveAfterExit = false;
+    for (int i = 0; i < run.events.size(); i++) {
+      if (run.frames.get(i) <= A11yStateMachine.MIN_STABLE_FRAMES_READY) continue;
+      assertFalse("OK in frame " + run.frames.get(i), run.events.get(i) == A11yStateMachine.Event.OK);
+      if (run.frames.get(i) >= exitFrame && run.events.get(i) == A11yStateMachine.Event.MOVE_RIGHT) {
+        moveAfterExit = true;
+      }
+    }
+    assertTrue("no MOVE_RIGHT after leaving READY: " + run.events, moveAfterExit);
+  }
+
+  @Test
+  public void betweenExitAndEntry_fromTheStart_neverReady() {
+    Run run = new Run().feed(page(1f, 0.11f, 0f), 60);
+    assertEquals(0, run.count(A11yStateMachine.Event.READY_ENTER));
+    assertEquals(A11yStateMachine.State.DOC_ALIGNING, run.sm.getState());
+  }
 }

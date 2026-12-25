@@ -59,7 +59,8 @@ public class A11yStateMachineTest {
   }
 
   private FramingResult makeBadFramingResult(GuidanceHint hint) {
-    return new FramingResult(0.50f, 0.2f, 0.1f, 1f, 0f, 0f, hint, true);
+    // dxNorm 0.2: the engine's quality is 1 / (1 + 0.2 / 0.12) = 0.375, below READY_QGEOM_EXIT
+    return new FramingResult(0.375f, 0.2f, 0.1f, 1f, 0f, 0f, hint, true);
   }
 
   private void feedFrames(

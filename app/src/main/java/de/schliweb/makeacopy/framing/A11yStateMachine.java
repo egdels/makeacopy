@@ -53,6 +53,15 @@ public class A11yStateMachine {
    */
   public static final float READY_QGEOM_MIN = 0.55f;
 
+  /**
+   * Quality below which READY is left (after {@link #K_READY_EXIT} frames). 0.50 is the edge of the
+   * band in which the hint is OK: every deviation is at its limit there and FramingEngine starts to
+   * ask for a correction. Between 0.50 and 0.55 the document is still aligned; leaving READY there
+   * would follow "ready to capture" with "Document aligned" and no correction to act on. So READY
+   * holds as long as the hint is OK, and leaving it always comes with a correction.
+   */
+  public static final float READY_QGEOM_EXIT = 0.50f;
+
   // --- States ---
 
   public enum State {
@@ -327,7 +336,7 @@ public class A11yStateMachine {
         break;
 
       case READY:
-        boolean stillGood = plausibleDoc && quality >= READY_QGEOM_MIN;
+        boolean stillGood = plausibleDoc && quality >= READY_QGEOM_EXIT;
         if (!stillGood) {
           badFrameCounter++;
           if (badFrameCounter >= K_READY_EXIT) {
@@ -383,12 +392,14 @@ public class A11yStateMachine {
       // Map GuidanceHint to Event with priority
       Event event = mapHintToEvent(rawHint, plausibleDoc);
 
-      // Special handling for OK
+      // OK ("Document aligned") only while still aligning, and not more often than OK_REPEAT_MS.
+      // In READY the user has heard "ready to capture"; OK would only repeat it in other words.
+      // Corrections (tilt, move) still come in READY.
       if (event == Event.OK) {
-        // Only emit OK on transition to good state or after long quiet
-        boolean transitionToGood = (previousState != State.READY && currentState == State.READY);
-        boolean longSinceOk = (nowMs - lastOkTs) >= OK_REPEAT_MS;
-        if (!transitionToGood && !longSinceOk) {
+        if (currentState == State.READY) {
+          return null;
+        }
+        if ((nowMs - lastOkTs) < OK_REPEAT_MS) {
           return null;
         }
       }

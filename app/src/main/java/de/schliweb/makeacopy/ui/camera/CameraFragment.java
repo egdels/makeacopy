@@ -151,7 +151,6 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   private static final int OVERLAY_HIDE_AFTER_INVALID =
       3; // hide only after 3 consecutive invalid frames
   private static final float CORNER_EMA_ALPHA = 0.25f; // higher = more reactive (0..1)
-  private static final double SCORE_EMA_ALPHA = 0.25; // same as above, for score
   // Threshold for the live score below which an explicit "No document detected" hint is announced
   // (A11y).
   // Score range: 0..1
@@ -197,19 +196,14 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   private FocusQualityMeter.Band lastAnnouncedFocusQualityBand = null;
   private long lastFocusQualityAnnounceTs = 0L;
   private static final long FOCUS_QUALITY_ANNOUNCE_MIN_INTERVAL_MS = 3000L;
-  // Accessibility Mode – stability and feedback state
-  private double lastScore = 0.0;
-  private int stableCount = 0;
-  private long lastA11ySignalTs = 0L;
-  // Accessibility Mode – additional debounce markers
+  // Accessibility Mode – debounce markers
   private long lastA11yReadyAnnounceTs = 0L;
   private long lastA11yLowLightTs = 0L;
   private long lastVolumeShutterTs = 0L;
   private long lastA11yVolumeHintTs = 0L;
   // Overlay stabilization (jitter reduction)
-  // Exponential smoothing for corners + score and hysteresis for visibility
+  // Exponential smoothing for corners and hysteresis for visibility
   private android.graphics.PointF[] lastFilteredCorners = null; // in view coordinates
-  private double lastScoreEma = -1.0; // <0 means: uninitialized
   private int consecutiveValidFrames = 0;
   private int consecutiveInvalidFrames = 0;
   // Light sensor
@@ -3258,11 +3252,6 @@ public class CameraFragment extends Fragment implements SensorEventListener {
 
       smoothOverlayCorners(viewPts);
 
-      // Use FramingEngine quality (0..1) instead of det.score() which is always 0.0 for DocQuad
-      double rawScore = (framing.result() != null) ? framing.result().quality : 0.0;
-      // Compute score EMA only when a value exists
-      if (hasValid) updateScoreEma(rawScore);
-
       // UI update: overlay and score with hysteresis
       runOnUiThreadSafe(
           () -> {
@@ -3270,8 +3259,6 @@ public class CameraFragment extends Fragment implements SensorEventListener {
             renderCornerOverlay(hasValid);
             renderFramingDevOverlay(framing, bmpW, bmpH);
           });
-
-      updateGoodFramingFeedback(rawScore);
     } catch (Exception e) {
       Log.w(TAG, "analyzeFrameForCorners failed: " + e.getMessage(), e);
     } finally {
@@ -3301,26 +3288,6 @@ public class CameraFragment extends Fragment implements SensorEventListener {
       // detection keeps the analyzer running — make sure stale indicator UI is hidden.
       lastFocusQualitySegments = -1;
       runOnUiThreadSafe(this::resetFocusQualityIndicator);
-    }
-  }
-
-  private void updateScoreEma(double rawScore) {
-    if (lastScoreEma < 0) lastScoreEma = rawScore;
-    else lastScoreEma = SCORE_EMA_ALPHA * rawScore + (1.0 - SCORE_EMA_ALPHA) * lastScoreEma;
-  }
-
-  /** Accessibility feedback when framing is stable and good. */
-  private void updateGoodFramingFeedback(double rawScore) {
-    if (!isAccessibilityModeEnabled()) {
-      // Reset counters when mode is off
-      lastScore = 0.0;
-      stableCount = 0;
-      return;
-    }
-    // Use the smoothed score for stability logic when available
-    lastScore = (lastScoreEma >= 0 ? lastScoreEma : rawScore);
-    if (isStableFor(5, 0.8)) {
-      maybeSignalGoodFraming();
     }
   }
 
@@ -3497,6 +3464,11 @@ public class CameraFragment extends Fragment implements SensorEventListener {
 
     // Optional micro haptic for central hints (A11y mode only)
     maybeVibrateForHint(hint);
+
+    // Ready to capture: a tone and a light tap on entering READY; the words follow below, once.
+    if (event == A11yStateMachine.Event.READY_ENTER && isAccessibilityModeEnabled()) {
+      signalReady();
+    }
 
     // Only announce via TTS when accessibility mode is enabled
     if (isAccessibilityModeEnabled()) {
@@ -3869,36 +3841,30 @@ public class CameraFragment extends Fragment implements SensorEventListener {
     return prefs.getBoolean(OptionsDialogFragment.BUNDLE_ACCESSIBILITY_MODE, false);
   }
 
-  private boolean isStableFor(int frames, double threshold) {
-    if (lastScore > threshold) {
-      stableCount++;
-    } else {
-      stableCount = 0;
-    }
-    return stableCount >= frames;
-  }
-
   // --- Accessibility mode helper logic ---
 
-  private void maybeSignalGoodFraming() {
-    long now = System.currentTimeMillis();
-    // Rate limit: max once every 3 seconds
-    if (now - lastA11ySignalTs < 3000L) return;
-    lastA11ySignalTs = now;
-    signalGoodFraming();
-  }
-
-  private void signalGoodFraming() {
-    // Short system tone
-    ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_SYSTEM, 80);
-    tg.startTone(ToneGenerator.TONE_PROP_ACK, 80);
-    // Haptics (light tap) – centralized via HapticsUtils
+  /**
+   * Tone and light tap for READY_ENTER. The announcement "ready to capture" comes with the event
+   * itself, so it is spoken once per entry into READY. A tone that cannot be played (the
+   * constructor and startTone may throw) costs neither the tap nor the announcement.
+   */
+  private void signalReady() {
+    ToneGenerator tg = null;
+    try {
+      tg = new ToneGenerator(AudioManager.STREAM_SYSTEM, 80);
+      tg.startTone(ToneGenerator.TONE_PROP_ACK, 80);
+      // startTone returns at once: free the native generator only after the 80 ms tone. The
+      // release holds nothing but the generator, so it also runs after the fragment is gone.
+      final ToneGenerator played = tg;
+      new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(played::release, 300L);
+    } catch (RuntimeException e) {
+      Log.w(TAG, "Ready tone failed: " + e.getMessage());
+      if (tg != null) tg.release();
+    }
     Context ctx = getContext();
     if (ctx != null) {
       HapticsUtils.vibrateOneShot(ctx, 20L);
     }
-    // Announcement
-    announce(R.string.a11y_doc_ready);
   }
 
   private void announce(int resId) {

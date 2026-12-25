@@ -57,6 +57,7 @@ public class A11yStateMachineTest {
     assertEquals(1200L, A11yStateMachine.RATE_LIMIT_MS);
     assertEquals(5000L, A11yStateMachine.OK_REPEAT_MS);
     assertEquals(0.55f, A11yStateMachine.READY_QGEOM_MIN, 1e-6f);
+    assertEquals(0.50f, A11yStateMachine.READY_QGEOM_EXIT, 1e-6f);
     assertEquals(1.0f, A11yStateMachine.TOO_FAR_FOCUS_THRESHOLD_DIOPTERS, 1e-6f);
   }
 

@@ -39,7 +39,8 @@ public class A11yStateMachineUnitTest {
   }
 
   private static FramingResult moveLeftResult() {
-    return new FramingResult(0.5f, -0.3f, 0f, 1f, 0f, 0f, GuidanceHint.MOVE_LEFT, true);
+    // dxNorm -0.3: the engine's quality is 1 / (1 + 0.3 / 0.12) = 0.29, below READY_QGEOM_EXIT
+    return new FramingResult(0.29f, -0.3f, 0f, 1f, 0f, 0f, GuidanceHint.MOVE_LEFT, true);
   }
 
   @Before
