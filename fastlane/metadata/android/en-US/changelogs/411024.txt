@@ -1,3 +1,4 @@
 MakeACopy 4.11.2
 * Fixed: in Inbox mode with "Start new scan automatically after export", the app no longer gets slower and uses more memory with every scan.
 * Fixed: saving to the Inbox folder stays fast when it already holds many scans from the same day.
+* Accessibility mode: a well-framed page reaches "ready" again, announced at once; a lost page is announced; the crop screen speaks rotations and tells screen-reader users how to accept the detected corners.
