@@ -128,8 +128,16 @@ public class CropFragment extends Fragment {
         });
 
     // Rotation buttons (now available pre-crop)
-    binding.buttonRotateLeft.setOnClickListener(v -> cropViewModel.rotateLeft());
-    binding.buttonRotateRight.setOnClickListener(v -> cropViewModel.rotateRight());
+    binding.buttonRotateLeft.setOnClickListener(
+        v -> {
+          cropViewModel.rotateLeft();
+          announceRotation(R.string.a11y_page_rotated_left);
+        });
+    binding.buttonRotateRight.setOnClickListener(
+        v -> {
+          cropViewModel.rotateRight();
+          announceRotation(R.string.a11y_page_rotated_right);
+        });
 
     // Aspect-Ratio selector (stage B; see docs/aspect_ratio_concept_v3.8.0.md)
     setupAspectButton();
@@ -251,10 +259,7 @@ public class CropFragment extends Fragment {
         anyCornerOffImage -> {
           if (binding == null) return;
           binding.textCrop.setText(
-              anyCornerOffImage
-                  ? R.string.crop_hint_corner_off_image
-                  : R.string
-                      .adjust_the_trapezoid_corners_to_select_the_area_to_crop_then_tap_the_crop_button);
+              anyCornerOffImage ? R.string.crop_hint_corner_off_image : cropInstructionRes());
         });
 
     // Block the system Back gesture / Back press while a corner or edge drag is in progress.
@@ -588,11 +593,14 @@ public class CropFragment extends Fragment {
         .start();
   }
 
+  /**
+   * Announces without touching the root's description: a description set per announcement stayed on
+   * the screen root, so exploring an empty spot re-read a stale message, and each change makes
+   * TalkBack queue the text a second time (see CameraFragment#applyA11yAnnouncementTargets).
+   */
   private void announceText(@NonNull CharSequence text) {
     if (binding == null) return;
-    View root = binding.getRoot();
-    root.setContentDescription(text);
-    A11yUtils.announce(root, text);
+    A11yUtils.announce(binding.getRoot(), text);
   }
 
   private void tryUpdateMagnifierMapping() {
@@ -1136,8 +1144,25 @@ public class CropFragment extends Fragment {
     // avoid overlap
     // Ensure overlay hints avoid bottom controls
     binding.getRoot().post(this::updateTrapezoidHintInset);
-    binding.textCrop.setText(
-        R.string.adjust_the_trapezoid_corners_to_select_the_area_to_crop_then_tap_the_crop_button);
+    binding.textCrop.setText(cropInstructionRes());
+  }
+
+  /**
+   * The screen's instruction. Accessibility mode gets one a screen-reader user can follow: the
+   * corner handles have no screen-reader support, so only accepting the detected corners works.
+   */
+  @androidx.annotation.StringRes
+  private int cropInstructionRes() {
+    return isAccessibilityModeEnabled()
+        ? R.string.a11y_crop_instruction
+        : R.string.adjust_the_trapezoid_corners_to_select_the_area_to_crop_then_tap_the_crop_button;
+  }
+
+  /** Speaks the new page rotation; the rotate buttons otherwise give no spoken result. */
+  private void announceRotation(@androidx.annotation.StringRes int resId) {
+    if (!isAccessibilityModeEnabled()) return;
+    Integer deg = cropViewModel.getUserRotationDegrees().getValue();
+    announceText(getString(resId, deg == null ? 0 : deg));
   }
 
   private void navigateAfterCrop() {

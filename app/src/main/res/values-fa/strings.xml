@@ -324,6 +324,9 @@
     </string>
     <string name="a11y_crop_summary_detected">تحلیل تصویر ثبت‌شده: سند شناسایی شد.</string>
     <string name="a11y_crop_summary_no_doc">تحلیل تصویر ثبت‌شده: هیچ سندی شناسایی نشد.</string>
+    <string name="a11y_crop_instruction">گوشه‌ها به‌طور خودکار تنظیم شده‌اند. برای استفاده از آن‌ها روی «برش» دوبار ضربه بزنید.</string>
+    <string name="a11y_page_rotated_right">صفحه در جهت عقربه‌های ساعت چرخید، اکنون %1$d°.</string>
+    <string name="a11y_page_rotated_left">صفحه در خلاف جهت عقربه‌های ساعت چرخید، اکنون %1$d°.</string>
     <string name="accessibility_mode_label">حالت دسترس‌پذیری</string>
     <string name="protect_screen_content_option">پنهان کردن اسکن‌ها از اسکرین‌شات و برنامه‌های اخیر</string>
     <string name="a11y_camera_ready">دوربین آماده است. برای ثبت، روی «اسکن» دوبار ضربه بزنید.</string>

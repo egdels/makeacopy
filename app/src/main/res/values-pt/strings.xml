@@ -327,6 +327,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Análise da imagem capturada: documento detectado.</string>
     <string name="a11y_crop_summary_no_doc">Análise da imagem capturada: nenhum documento detectado.</string>
+    <string name="a11y_crop_instruction">Os cantos foram definidos automaticamente. Toque duas vezes em “Cortar” para os usar.</string>
+    <string name="a11y_page_rotated_right">Página rodada no sentido horário, agora %1$d°.</string>
+    <string name="a11y_page_rotated_left">Página rodada no sentido anti-horário, agora %1$d°.</string>
     <string name="accessibility_mode_label">Modo de acessibilidade</string>
     <string name="protect_screen_content_option">Ocultar digitalizações de capturas de tela e apps recentes</string>
     <string name="a11y_camera_ready">Câmara pronta. Toque duas vezes em “Digitalizar” para capturar.</string>

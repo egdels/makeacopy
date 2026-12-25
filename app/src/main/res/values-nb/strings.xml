@@ -325,6 +325,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analyse av det fangede bildet: dokument oppdaget.</string>
     <string name="a11y_crop_summary_no_doc">Analyse av det fangede bildet: ingen dokumenter ble oppdaget.</string>
+    <string name="a11y_crop_instruction">Hjørnene er satt automatisk. Dobbelttrykk på Beskjær for å bruke dem.</string>
+    <string name="a11y_page_rotated_right">Siden er rotert med klokken, nå %1$d°.</string>
+    <string name="a11y_page_rotated_left">Siden er rotert mot klokken, nå %1$d°.</string>
     <string name="accessibility_mode_label">Tilgjengelighetsmodus</string>
     <string name="protect_screen_content_option">Skjul skanninger fra skjermbilder og nylige apper</string>
     <string name="a11y_camera_ready">Kamera klart. Dobbelttrykk på Skann for å ta bilde.</string>

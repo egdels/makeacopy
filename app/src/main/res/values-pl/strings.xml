@@ -326,6 +326,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analiza przechwyconego obrazu: wykryto dokument.</string>
     <string name="a11y_crop_summary_no_doc">Analiza przechwyconego obrazu: nie wykryto dokumentu.</string>
+    <string name="a11y_crop_instruction">Narożniki ustawiono automatycznie. Stuknij dwukrotnie „Przytnij”, aby ich użyć.</string>
+    <string name="a11y_page_rotated_right">Strona obrócona zgodnie z ruchem wskazówek zegara, teraz %1$d°.</string>
+    <string name="a11y_page_rotated_left">Strona obrócona przeciwnie do ruchu wskazówek zegara, teraz %1$d°.</string>
     <string name="accessibility_mode_label">Tryb dostępności</string>
     <string name="protect_screen_content_option">Ukryj skany przed zrzutami ekranu i ostatnimi aplikacjami</string>
     <string name="a11y_camera_ready">Aparat gotowy. Stuknij dwukrotnie „Skanuj”, aby wykonać zdjęcie.</string>

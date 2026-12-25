@@ -326,6 +326,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analyse de l’image capturée : document détecté.</string>
     <string name="a11y_crop_summary_no_doc">Analyse de l’image capturée : aucun document détecté.</string>
+    <string name="a11y_crop_instruction">Les coins sont placés automatiquement. Double-tapez sur Recadrer pour les utiliser.</string>
+    <string name="a11y_page_rotated_right">Page pivotée dans le sens horaire, maintenant %1$d°.</string>
+    <string name="a11y_page_rotated_left">Page pivotée dans le sens antihoraire, maintenant %1$d°.</string>
     <string name="accessibility_mode_label">Mode accessibilité</string>
     <string name="protect_screen_content_option">Masquer les scans des captures d’écran et des apps récentes</string>
     <string name="a11y_camera_ready">Caméra prête. Double-tapez sur Scanner pour capturer.</string>

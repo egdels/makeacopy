@@ -386,7 +386,7 @@ public class ScansLibraryFragment extends Fragment {
   private void announceText(@NonNull CharSequence text) {
     View root = getView();
     if (root == null) return;
-    root.setContentDescription(text);
+    // No root description: it stayed on the screen root as a stale message (see CropFragment).
     A11yUtils.announce(root, text);
   }
 

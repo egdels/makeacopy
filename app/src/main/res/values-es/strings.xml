@@ -334,6 +334,9 @@
     <string name="a11y_crop_summary_detected">Análisis de la imagen capturada: documento detectado.</string>
     <string name="a11y_crop_summary_no_doc">Análisis de la imagen capturada: no se ha detectado ningún documento.
     </string>
+    <string name="a11y_crop_instruction">Las esquinas se han fijado automáticamente. Doble toque en Recortar para usarlas.</string>
+    <string name="a11y_page_rotated_right">Página girada en sentido horario, ahora %1$d°.</string>
+    <string name="a11y_page_rotated_left">Página girada en sentido antihorario, ahora %1$d°.</string>
     <string name="accessibility_mode_label">Modo de accesibilidad</string>
     <string name="protect_screen_content_option">Ocultar los escaneos en capturas de pantalla y apps recientes</string>
     <string name="a11y_camera_ready">Cámara lista. Doble toque en Escanear para capturar.</string>

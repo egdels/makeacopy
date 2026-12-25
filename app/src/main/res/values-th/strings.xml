@@ -322,6 +322,9 @@
     </string>
     <string name="a11y_crop_summary_detected">การวิเคราะห์ภาพที่บันทึกไว้: ตรวจพบเอกสาร</string>
     <string name="a11y_crop_summary_no_doc">การวิเคราะห์ภาพที่บันทึก: ไม่พบเอกสาร</string>
+    <string name="a11y_crop_instruction">ตั้งมุมให้อัตโนมัติแล้ว แตะสองครั้งที่ “ครอบตัด” เพื่อใช้มุมเหล่านี้</string>
+    <string name="a11y_page_rotated_right">หมุนหน้าตามเข็มนาฬิกาแล้ว ตอนนี้ %1$d°</string>
+    <string name="a11y_page_rotated_left">หมุนหน้าทวนเข็มนาฬิกาแล้ว ตอนนี้ %1$d°</string>
     <string name="accessibility_mode_label">โหมดการเข้าถึง</string>
     <string name="protect_screen_content_option">ซ่อนการสแกนจากภาพหน้าจอและแอปล่าสุด</string>
     <string name="a11y_camera_ready">กล้องพร้อมแล้ว แตะสองครั้งที่ “สแกน” เพื่อถ่ายภาพ</string>

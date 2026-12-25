@@ -334,6 +334,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analyse des aufgenommenen Bildes: Dokument erkannt.</string>
     <string name="a11y_crop_summary_no_doc">Analyse des aufgenommenen Bildes: Kein Dokument erkannt.</string>
+    <string name="a11y_crop_instruction">Die Ecken sind automatisch gesetzt. Doppeltippen auf „Zuschneiden“ übernimmt sie.</string>
+    <string name="a11y_page_rotated_right">Seite im Uhrzeigersinn gedreht, jetzt %1$d°.</string>
+    <string name="a11y_page_rotated_left">Seite gegen den Uhrzeigersinn gedreht, jetzt %1$d°.</string>
     <string name="accessibility_mode_label">Barrierefreiheitsmodus</string>
     <string name="protect_screen_content_option">Scans vor Screenshots und App-Übersicht schützen</string>
     <string name="a11y_camera_ready">Kamera bereit. Doppeltippen auf „Scannen“ zum Aufnehmen.</string>

@@ -327,6 +327,9 @@
     <string name="a11y_orientation_landscape_tip">Αυτό μοιάζει με οριζόντια διάταξη. Δοκιμάστε να κρατήσετε το τηλέφωνο οριζόντια για πλατιές σελίδες.</string>
     <string name="a11y_crop_summary_detected">Ανάλυση ληφθείσας εικόνας: εντοπίστηκε έγγραφο.</string>
     <string name="a11y_crop_summary_no_doc">Ανάλυση ληφθείσας εικόνας: δεν εντοπίστηκε έγγραφο.</string>
+    <string name="a11y_crop_instruction">Οι γωνίες ορίστηκαν αυτόματα. Πατήστε δύο φορές την Περικοπή για να τις χρησιμοποιήσετε.</string>
+    <string name="a11y_page_rotated_right">Η σελίδα περιστράφηκε δεξιόστροφα, τώρα %1$d°.</string>
+    <string name="a11y_page_rotated_left">Η σελίδα περιστράφηκε αριστερόστροφα, τώρα %1$d°.</string>
     <string name="accessibility_mode_label">Λειτουργία προσβασιμότητας</string>
     <string name="protect_screen_content_option">Απόκρυψη σαρώσεων από στιγμιότυπα οθόνης και πρόσφατες εφαρμογές</string>
     <string name="a11y_camera_ready">Η κάμερα είναι έτοιμη. Πατήστε δύο φορές τη Σάρωση για λήψη.</string>

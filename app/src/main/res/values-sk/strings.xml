@@ -332,6 +332,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analýza zachyteného obrázka: dokument bol rozpoznaný.</string>
     <string name="a11y_crop_summary_no_doc">Analýza zachyteného obrázka: nebol zistený žiadny dokument.</string>
+    <string name="a11y_crop_instruction">Rohy sú nastavené automaticky. Dvojitým ťuknutím na „Orezať“ ich použijete.</string>
+    <string name="a11y_page_rotated_right">Strana otočená v smere hodinových ručičiek, teraz %1$d°.</string>
+    <string name="a11y_page_rotated_left">Strana otočená proti smeru hodinových ručičiek, teraz %1$d°.</string>
     <string name="accessibility_mode_label">Režim prístupnosti</string>
     <string name="protect_screen_content_option">Skryť skeny pred snímkami obrazovky a nedávnymi aplikáciami</string>
     <string name="a11y_camera_ready">Fotoaparát pripravený. Dvojitým ťuknutím na „Skenovať“ zachytíte.</string>

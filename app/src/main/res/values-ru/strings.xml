@@ -329,6 +329,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Анализ захваченного изображения: документ обнаружен.</string>
     <string name="a11y_crop_summary_no_doc">Анализ полученного изображения: документ не обнаружен.</string>
+    <string name="a11y_crop_instruction">Углы установлены автоматически. Дважды нажмите «Обрезать», чтобы использовать их.</string>
+    <string name="a11y_page_rotated_right">Страница повёрнута по часовой стрелке, сейчас %1$d°.</string>
+    <string name="a11y_page_rotated_left">Страница повёрнута против часовой стрелки, сейчас %1$d°.</string>
     <string name="accessibility_mode_label">Режим доступности</string>
     <string name="protect_screen_content_option">Скрывать сканы на снимках экрана и в недавних приложениях</string>
     <string name="a11y_camera_ready">Камера готова. Дважды нажмите «Сканировать», чтобы сделать снимок.</string>

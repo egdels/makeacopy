@@ -327,6 +327,9 @@
     <string name="protect_screen_content_option">إخفاء المسوحات من لقطات الشاشة والتطبيقات الأخيرة</string>
     <string name="a11y_camera_ready">الكاميرا جاهزة. انقر نقرتين على «مسح» للالتقاط.</string>
     <string name="a11y_crop_summary_no_doc">تحليل الصورة الملتقطة: لم يتم اكتشاف أي مستند.</string>
+    <string name="a11y_crop_instruction">تم تحديد الزوايا تلقائيًا. انقر نقرتين على «اقتصاص» لاستخدامها.</string>
+    <string name="a11y_page_rotated_right">تم تدوير الصفحة باتجاه عقارب الساعة، الآن %1$d°.</string>
+    <string name="a11y_page_rotated_left">تم تدوير الصفحة عكس اتجاه عقارب الساعة، الآن %1$d°.</string>
     <string name="a11y_low_light_toggle_flash">تم اكتشاف إضاءة منخفضة. انقر نقرتين على «الفلاش» للتفعيل.</string>
     <string name="a11y_capture_failed">فشل الالتقاط.</string>
     <string name="a11y_volume_shutter_hint">نصيحة: في وضع إمكانية الوصول، اضغط على أزرار الصوت للالتقاط.</string>

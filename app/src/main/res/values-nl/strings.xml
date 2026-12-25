@@ -326,6 +326,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analyse van de vastgelegde afbeelding: document gedetecteerd.</string>
     <string name="a11y_crop_summary_no_doc">Analyse van de vastgelegde afbeelding: geen document gedetecteerd.</string>
+    <string name="a11y_crop_instruction">De hoeken zijn automatisch ingesteld. Dubbel tik op Bijsnijden om ze te gebruiken.</string>
+    <string name="a11y_page_rotated_right">Pagina met de klok mee gedraaid, nu %1$d°.</string>
+    <string name="a11y_page_rotated_left">Pagina tegen de klok in gedraaid, nu %1$d°.</string>
     <string name="accessibility_mode_label">Toegankelijkheidsmodus</string>
     <string name="protect_screen_content_option">Scans verbergen voor schermafbeeldingen en recente apps</string>
     <string name="a11y_camera_ready">Camera klaar. Dubbel tik op Scannen om vast te leggen.</string>

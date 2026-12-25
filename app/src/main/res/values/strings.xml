@@ -347,6 +347,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Captured image analysis: document detected.</string>
     <string name="a11y_crop_summary_no_doc">Captured image analysis: no document detected.</string>
+    <string name="a11y_crop_instruction">The corners are set automatically. Double tap Crop to use them.</string>
+    <string name="a11y_page_rotated_right">Page rotated clockwise, now %1$d°.</string>
+    <string name="a11y_page_rotated_left">Page rotated counter-clockwise, now %1$d°.</string>
     <string name="accessibility_mode_label">Accessibility Mode</string>
     <string name="protect_screen_content_option">Hide scans from screenshots and recent apps</string>
     <string name="a11y_camera_ready">Camera ready. Double tap Scan to capture.</string>

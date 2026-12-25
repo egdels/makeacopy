@@ -325,6 +325,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analys av den fångade bilden: dokument upptäckt.</string>
     <string name="a11y_crop_summary_no_doc">Analys av den fångade bilden: inget dokument upptäcktes.</string>
+    <string name="a11y_crop_instruction">Hörnen är inställda automatiskt. Dubbeltryck på Beskär för att använda dem.</string>
+    <string name="a11y_page_rotated_right">Sidan roterad medurs, nu %1$d°.</string>
+    <string name="a11y_page_rotated_left">Sidan roterad moturs, nu %1$d°.</string>
     <string name="accessibility_mode_label">Tillgänglighetsläge</string>
     <string name="protect_screen_content_option">Dölj skanningar från skärmbilder och senaste appar</string>
     <string name="a11y_camera_ready">Kameran är redo. Dubbeltryck på Skanna för att ta bilden.</string>

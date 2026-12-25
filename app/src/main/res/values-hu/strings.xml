@@ -326,6 +326,9 @@
     </string>
     <string name="a11y_crop_summary_detected">A rögzített kép elemzése: dokumentum felismerve.</string>
     <string name="a11y_crop_summary_no_doc">A rögzített kép elemzése: nem észlelhető dokumentum.</string>
+    <string name="a11y_crop_instruction">A sarkok automatikusan beállítva. A használatukhoz koppintson duplán a Kivágásra.</string>
+    <string name="a11y_page_rotated_right">Oldal elforgatva az óramutató járásával megegyezően, most %1$d°.</string>
+    <string name="a11y_page_rotated_left">Oldal elforgatva az óramutató járásával ellentétesen, most %1$d°.</string>
     <string name="accessibility_mode_label">Kisegítő mód</string>
     <string name="protect_screen_content_option">Szkennelések elrejtése a képernyőképekről és a legutóbbi alkalmazásokból</string>
     <string name="a11y_camera_ready">A kamera kész. A rögzítéshez koppintson duplán a Szkennelésre.</string>

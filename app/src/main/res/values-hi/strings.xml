@@ -325,6 +325,9 @@
     </string>
     <string name="a11y_crop_summary_detected">कैप्चर किए गए चित्र का विश्लेषण: दस्तावेज़ पहचाना गया।</string>
     <string name="a11y_crop_summary_no_doc">कैप्चर किए गए चित्र का विश्लेषण: कोई दस्तावेज़ नहीं पहचाना गया।</string>
+    <string name="a11y_crop_instruction">कोने अपने आप सेट हो गए हैं। इन्हें इस्तेमाल करने के लिए क्रॉप पर डबल टैप करें।</string>
+    <string name="a11y_page_rotated_right">पेज घड़ी की दिशा में घुमाया गया, अब %1$d°।</string>
+    <string name="a11y_page_rotated_left">पेज घड़ी की उलटी दिशा में घुमाया गया, अब %1$d°।</string>
     <string name="accessibility_mode_label">सुलभता मोड</string>
     <string name="protect_screen_content_option">स्क्रीनशॉट और हाल के ऐप्स से स्कैन छिपाएँ</string>
     <string name="a11y_camera_ready">कैमरा तैयार। कैप्चर के लिए स्कैन पर डबल टैप करें।</string>

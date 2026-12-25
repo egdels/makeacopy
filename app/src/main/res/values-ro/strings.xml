@@ -332,6 +332,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analiza imaginii capturate: document detectat.</string>
     <string name="a11y_crop_summary_no_doc">Analiza imaginii capturate: nu a fost detectat niciun document.</string>
+    <string name="a11y_crop_instruction">Colțurile au fost setate automat. Atingeți de două ori „Decupare” pentru a le folosi.</string>
+    <string name="a11y_page_rotated_right">Pagina a fost rotită în sensul acelor de ceasornic, acum %1$d°.</string>
+    <string name="a11y_page_rotated_left">Pagina a fost rotită în sens invers acelor de ceasornic, acum %1$d°.</string>
     <string name="accessibility_mode_label">Mod de accesibilitate</string>
     <string name="protect_screen_content_option">Ascunde scanările din capturi de ecran și aplicațiile recente</string>
     <string name="a11y_camera_ready">Camera este gata. Atingeți de două ori „Scanare” pentru a captura.</string>

@@ -329,6 +329,9 @@
     </string>
     <string name="a11y_crop_summary_detected">Analisi dell’immagine acquisita: documento rilevato.</string>
     <string name="a11y_crop_summary_no_doc">Analisi dell’immagine acquisita: nessun documento rilevato.</string>
+    <string name="a11y_crop_instruction">Gli angoli sono impostati automaticamente. Tocca due volte su “Ritaglia” per usarli.</string>
+    <string name="a11y_page_rotated_right">Pagina ruotata in senso orario, ora %1$d°.</string>
+    <string name="a11y_page_rotated_left">Pagina ruotata in senso antiorario, ora %1$d°.</string>
     <string name="accessibility_mode_label">Modalità accessibilità</string>
     <string name="protect_screen_content_option">Nascondi le scansioni da screenshot e app recenti</string>
     <string name="a11y_camera_ready">Fotocamera pronta. Tocca due volte su “Scansiona” per catturare.</string>
