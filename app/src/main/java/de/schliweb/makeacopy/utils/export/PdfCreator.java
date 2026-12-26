@@ -363,21 +363,6 @@ public class PdfCreator {
   }
 
   /**
-   * Returns an opaque copy of the bitmap (no alpha channel) to prevent {@link
-   * JPEGFactory#createFromImage} from allocating a large alpha-extraction buffer that can cause
-   * {@link OutOfMemoryError}. If the bitmap already has no alpha, returns it as-is.
-   */
-  private static Bitmap removeAlphaChannel(Bitmap src) {
-    if (src == null) return null;
-    if (!src.hasAlpha()) return src;
-    Bitmap opaque = Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.RGB_565);
-    android.graphics.Canvas canvas = new android.graphics.Canvas(opaque);
-    canvas.drawColor(android.graphics.Color.WHITE);
-    canvas.drawBitmap(src, 0f, 0f, null);
-    return opaque;
-  }
-
-  /**
    * Creates a searchable PDF from the given bitmaps and recognized words per page.
    *
    * @param context the application context
@@ -1048,17 +1033,14 @@ public class PdfCreator {
       if (toBw) {
         page.bilevel = bilevel(prepared);
       } else if (jpegQuality < 100) {
-        Bitmap opaque = removeAlphaChannel(prepared);
-        try {
-          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(1 << 20);
-          float q = Math.max(0f, Math.min(1f, jpegQuality / 100f));
-          if (!opaque.compress(Bitmap.CompressFormat.JPEG, (int) (q * 100), out)) {
-            throw new IOException("JPEG encoding failed for page " + (index + 1));
-          }
-          page.jpeg = out.toByteArray();
-        } finally {
-          if (opaque != prepared) opaque.recycle();
+        // Encoded as it is. An earlier detour over an RGB_565 copy cost colour depth (steps in
+        // gradients, a tint in grey pages) and a second full-size bitmap per page.
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(1 << 20);
+        float q = Math.max(0f, Math.min(1f, jpegQuality / 100f));
+        if (!prepared.compress(Bitmap.CompressFormat.JPEG, (int) (q * 100), out)) {
+          throw new IOException("JPEG encoding failed for page " + (index + 1));
         }
+        page.jpeg = out.toByteArray();
       } else {
         // The source bitmap is released below, so lossless output needs its own copy.
         page.lossless = (prepared == src) ? src.copy(Bitmap.Config.ARGB_8888, false) : prepared;
