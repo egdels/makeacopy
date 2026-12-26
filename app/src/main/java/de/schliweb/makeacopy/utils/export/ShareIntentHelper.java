@@ -124,7 +124,7 @@ public final class ShareIntentHelper {
    * @return A content URI corresponding to the input URI. Returns the original URI if it already
    *     has the "content" scheme, or null if the input URI is null.
    */
-  private static Uri ensureContentUri(Context ctx, Uri uri) {
+  public static Uri ensureContentUri(Context ctx, Uri uri) {
     if (uri == null) return null;
     if ("content".equalsIgnoreCase(uri.getScheme())) return uri;
     String authority = ctx.getPackageName() + ".fileprovider";

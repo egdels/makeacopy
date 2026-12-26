@@ -1009,7 +1009,12 @@ public class ScanDetailsFragment extends Fragment {
     try {
       String mime = safeResolveMime(uri);
       android.content.Intent view = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-      view.setDataAndType(uri, mime != null ? mime : "*/*");
+      // Pages of the finished scans are indexed with a file:// uri into the app's own storage;
+      // handing that to another app throws FileUriExposedException. Share converts it as well.
+      android.net.Uri shareable =
+          de.schliweb.makeacopy.utils.export.ShareIntentHelper.ensureContentUri(
+              requireContext(), uri);
+      view.setDataAndType(shareable, mime != null ? mime : "*/*");
       view.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
       startActivity(android.content.Intent.createChooser(view, getString(R.string.title_export)));
     } catch (Throwable t) {
