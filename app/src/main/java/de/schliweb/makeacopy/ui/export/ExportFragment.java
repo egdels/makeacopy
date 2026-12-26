@@ -2254,16 +2254,15 @@ public class ExportFragment extends Fragment {
 
                 OutputStream os =
                     de.schliweb.makeacopy.utils.infra.FileUtils.openOutputStreamTruncating(
-                        requireContext().getContentResolver(), selectedLocation);
+                        appContext.getContentResolver(), selectedLocation);
                 if (os == null) throw new RuntimeException("Failed to open ZIP output stream");
                 zos = new java.util.zip.ZipOutputStream(os);
 
                 int idx = 1;
                 for (CompletedScan s : pages) {
                   if (s == null) continue;
-                  String name = String.format(Locale.getDefault(), "page_%03d.jpg", idx);
-                  java.util.zip.ZipEntry entry = new java.util.zip.ZipEntry(name);
-                  zos.putNextEntry(entry);
+                  // Locale.ROOT: the entry names keep ASCII digits in every device language
+                  String name = String.format(Locale.ROOT, "page_%03d.jpg", idx);
                   Bitmap pageBmp = s.inMemoryBitmap();
                   boolean loadedFromFile = false;
                   if (pageBmp == null) {
@@ -2280,11 +2279,12 @@ public class ExportFragment extends Fragment {
                     }
                   }
                   if (pageBmp == null) {
-                    // Nothing to write for this page
-                    zos.closeEntry();
-                    idx++;
-                    continue;
+                    // A page that cannot be loaded fails the export. An empty entry under a
+                    // success message would only be noticed when the archive is opened.
+                    throw new java.io.IOException("Page " + idx + " could not be loaded");
                   }
+                  final Bitmap decoded = loadedFromFile ? pageBmp : null;
+                  zos.putNextEntry(new java.util.zip.ZipEntry(name));
                   int deg = s.rotationDeg();
                   String orientationMode = s.orientationMode();
                   boolean shouldRotate =
@@ -2307,6 +2307,9 @@ public class ExportFragment extends Fragment {
                   // Recycle if this bitmap was not the session's in-memory reference
                   if (s.inMemoryBitmap() != pageBmp && pageBmp != null && !pageBmp.isRecycled()) {
                     pageBmp.recycle();
+                  }
+                  if (decoded != null && decoded != pageBmp && !decoded.isRecycled()) {
+                    decoded.recycle();
                   }
                   // Update progress after each page
                   final int done = idx;
