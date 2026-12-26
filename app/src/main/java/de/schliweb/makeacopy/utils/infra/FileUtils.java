@@ -249,4 +249,26 @@ public class FileUtils {
     }
     return uri;
   }
+
+  /**
+   * Opens the target for writing and discards what it held before.
+   *
+   * <p>Since Android 10 the plain mode {@code "w"} no longer truncates: when the user picks an
+   * existing, longer file in the save dialog, the tail of the old file would stay behind the new
+   * content and leave a damaged PDF, ZIP or text file. {@code "wt"} truncates; a provider that
+   * refuses it gets {@code "w"} as before.
+   *
+   * @return the stream, or null when the provider returns none
+   */
+  public static java.io.OutputStream openOutputStreamTruncating(
+      android.content.ContentResolver resolver, Uri uri) throws java.io.FileNotFoundException {
+    try {
+      return resolver.openOutputStream(uri, "wt");
+    } catch (java.io.FileNotFoundException
+        | IllegalArgumentException
+        | UnsupportedOperationException e) {
+      Log.w(TAG, "openOutputStreamTruncating: provider refused \"wt\", using \"w\"");
+      return resolver.openOutputStream(uri, "w");
+    }
+  }
 }

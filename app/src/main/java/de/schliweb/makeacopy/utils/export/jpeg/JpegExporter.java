@@ -110,7 +110,9 @@ public final class JpegExporter {
 
   private static Uri compressToUri(Context context, Bitmap bmp, int quality, Uri targetUri) {
     ContentResolver resolver = context.getContentResolver();
-    try (OutputStream os = resolver.openOutputStream(targetUri, "w")) {
+    try (OutputStream os =
+        de.schliweb.makeacopy.utils.infra.FileUtils.openOutputStreamTruncating(
+            resolver, targetUri)) {
       if (os == null) {
         Log.e(TAG, "compressToUri: failed to open OutputStream for Uri: " + LogSafe.uri(targetUri));
         return null;

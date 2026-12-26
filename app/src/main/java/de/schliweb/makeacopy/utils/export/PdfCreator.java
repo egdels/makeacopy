@@ -765,7 +765,9 @@ public class PdfCreator {
     int total = source.getPageCount();
     long startMs = android.os.SystemClock.elapsedRealtime();
     int workers = exportWorkerCount(context, total);
-    try (OutputStream os = context.getContentResolver().openOutputStream(outputUri)) {
+    try (OutputStream os =
+        de.schliweb.makeacopy.utils.infra.FileUtils.openOutputStreamTruncating(
+            context.getContentResolver(), outputUri)) {
       if (os == null) {
         Log.e(TAG, "createSearchablePdf: openOutputStream returned null");
         return null;

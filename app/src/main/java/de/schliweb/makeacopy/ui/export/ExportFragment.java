@@ -2229,7 +2229,8 @@ public class ExportFragment extends Fragment {
                 options.cleanupMode = ExportPrefsHelper.resolveCleanupMode(appContext);
 
                 OutputStream os =
-                    requireContext().getContentResolver().openOutputStream(selectedLocation, "w");
+                    de.schliweb.makeacopy.utils.infra.FileUtils.openOutputStreamTruncating(
+                        requireContext().getContentResolver(), selectedLocation);
                 if (os == null) throw new RuntimeException("Failed to open ZIP output stream");
                 zos = new java.util.zip.ZipOutputStream(os);
 

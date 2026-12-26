@@ -185,7 +185,9 @@ final class ExportTxtHelper {
       Uri txtUri,
       String content,
       Runnable deferAssignCallback) {
-    try (OutputStream os = context.getContentResolver().openOutputStream(txtUri)) {
+    try (OutputStream os =
+        de.schliweb.makeacopy.utils.infra.FileUtils.openOutputStreamTruncating(
+            context.getContentResolver(), txtUri)) {
       if (os == null) {
         Log.e(TAG, "writeTxtToUri: Failed to open output stream for TXT file");
         return;
