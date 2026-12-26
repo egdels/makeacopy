@@ -176,6 +176,26 @@ public record CompletedScan(
         null);
   }
 
+  /** Returns a copy without the in-memory bitmap; the page is then read from its stored files. */
+  public CompletedScan withoutInMemoryBitmap() {
+    return new CompletedScan(
+        id,
+        filePath,
+        rotationDeg,
+        ocrTextPath,
+        ocrFormat,
+        thumbPath,
+        createdAt,
+        widthPx,
+        heightPx,
+        null,
+        schemaVersion,
+        orientationMode,
+        sourceType,
+        pdfPageIndex,
+        pageStatus);
+  }
+
   /**
    * Returns a copy with the given OCR artifact and page status; all other fields are preserved
    * (including the multi-page metadata {@code sourceType}/{@code pdfPageIndex}).

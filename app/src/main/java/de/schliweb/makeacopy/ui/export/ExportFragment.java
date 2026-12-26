@@ -1038,9 +1038,32 @@ public class ExportFragment extends Fragment {
         activeSessionPageIndex = curSize;
         exportSessionViewModel.add(added);
         markFreshAndPersist(added, initBmp);
+        // The earlier pages are on disk; with the new page in the scan flow their full bitmaps
+        // are no longer needed.
+        postToUiSafe(this::releasePersistedPageBitmaps);
       }
       // Clear the flag regardless to prevent re-adding on future opens
       ExportPrefsHelper.clearPendingAddPage(context);
+    }
+  }
+
+  /**
+   * Drops the full bitmap of every stored page that is neither the page in the scan flow nor the
+   * one shown. Without this each scanned page kept its uncompressed image (about 40 MB for a 12 MP
+   * page) for as long as the document was open. Such a page then behaves like one of a resumed
+   * document: preview, filmstrip and export read page.jpg and thumb.jpg.
+   */
+  private void releasePersistedPageBitmaps() {
+    if (exportSessionViewModel == null || exportViewModel == null || cropViewModel == null) return;
+    List<CompletedScan> cur = exportSessionViewModel.getPages().getValue();
+    if (cur == null) return;
+    Bitmap inScanFlow = cropViewModel.getImageBitmap().getValue();
+    Bitmap shown = exportViewModel.getDocumentBitmap().getValue();
+    for (int i = 0; i < cur.size(); i++) {
+      CompletedScan it = cur.get(i);
+      if (PageBitmapRetention.canRelease(it, inScanFlow, shown)) {
+        exportSessionViewModel.updateAt(i, it.withoutInMemoryBitmap());
+      }
     }
   }
 
@@ -2718,6 +2741,7 @@ public class ExportFragment extends Fragment {
                           break;
                         }
                       }
+                      releasePersistedPageBitmaps();
                     });
                 // After the session update above was posted, so the job's result arrives later.
                 // Started from this thread: it must not depend on the screen still being shown.
