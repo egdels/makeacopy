@@ -1613,7 +1613,9 @@ public class ExportFragment extends Fragment {
                 final Uri finalUri =
                     createPdf(
                         appContext,
-                        isMulti ? pages : null,
+                        // A single page that only exists on disk goes the streaming way as well:
+                        // the preview bitmap is a down-sampled copy of it.
+                        isMulti || singlePageOnDisk(pages) != null ? pages : null,
                         documentBitmap,
                         recognizedWords,
                         ownsOcrState,
@@ -2065,6 +2067,9 @@ public class ExportFragment extends Fragment {
           requireContext(), getString(R.string.no_document_to_export), Toast.LENGTH_SHORT);
       return;
     }
+    // A page that only exists on disk is exported from its stored image: the preview bitmap is a
+    // down-sampled copy of it.
+    final CompletedScan pageOnDisk = singlePageOnDisk(pages);
     final Uri selectedLocation = exportViewModel.getSelectedFileLocation().getValue();
     if (selectedLocation == null) {
       UIUtils.showToast(
@@ -2101,8 +2106,23 @@ public class ExportFragment extends Fragment {
                 // display.
                 // Align behavior with PDF export: do not apply rotation again to avoid
                 // double-rotation.
-                Uri exportUri =
-                    JpegExporter.export(appContext, documentBitmap, options, selectedLocation);
+                SessionPageSource fullPage =
+                    pageOnDisk != null
+                        ? new SessionPageSource(
+                            java.util.Collections.singletonList(pageOnDisk), p -> false, null)
+                        : null;
+                Bitmap fullBitmap = fullPage != null ? fullPage.loadBitmap(0) : null;
+                Uri exportUri;
+                try {
+                  exportUri =
+                      JpegExporter.export(
+                          appContext,
+                          fullBitmap != null ? fullBitmap : documentBitmap,
+                          options,
+                          selectedLocation);
+                } finally {
+                  if (fullBitmap != null) fullPage.releasePage(0, fullBitmap);
+                }
                 final Uri exportUriFinal = exportUri;
                 postToUiSafe(
                     () -> {
@@ -3559,6 +3579,17 @@ public class ExportFragment extends Fragment {
   private static boolean ownsOcrState(CompletedScan page, Bitmap cropBitmap) {
     Bitmap own = (page != null) ? page.inMemoryBitmap() : null;
     return own != null && own == cropBitmap;
+  }
+
+  /**
+   * The only page of a single-page session when its full image exists only on disk (a resumed
+   * document, a page from the finished scans, the page left after deleting the fresh one), else
+   * {@code null}. The preview bitmap of such a page is down-sampled and must not be exported.
+   */
+  @VisibleForTesting
+  static CompletedScan singlePageOnDisk(List<CompletedScan> pages) {
+    CompletedScan s = singleSessionPage(pages);
+    return (s != null && s.inMemoryBitmap() == null && s.filePath() != null) ? s : null;
   }
 
   /** The only page of a single-page session, {@code null} for none or more than one. */
