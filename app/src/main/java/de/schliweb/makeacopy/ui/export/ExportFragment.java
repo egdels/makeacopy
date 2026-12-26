@@ -2755,9 +2755,12 @@ public class ExportFragment extends Fragment {
                 // Update current session item so the filmstrip badge reflects OCR immediately
                 final String finalOcrPath = persisted.ocrTextPath();
                 final String finalOcrFormat = persisted.ocrFormat();
-                postToUiSafe(
+                // The session belongs to the activity and outlives this screen. The update must
+                // not be dropped when the user has already moved on ("Add page" right after the
+                // scan): the page would stay without its file and OCR paths for good.
+                mainHandler.post(
                     () -> {
-                      List<CompletedScan> cur = exportSessionViewModel.getPages().getValue();
+                      List<CompletedScan> cur = sessionForOcr.getPages().getValue();
                       if (cur == null) return;
                       for (int i = 0; i < cur.size(); i++) {
                         CompletedScan it = cur.get(i);
@@ -2776,11 +2779,16 @@ public class ExportFragment extends Fragment {
                                   it.inMemoryBitmap(),
                                   persisted.schemaVersion(),
                                   persisted.orientationMode());
-                          exportSessionViewModel.updateAt(i, updated);
+                          sessionForOcr.updateAt(i, updated);
                           break;
                         }
                       }
-                      releasePersistedPageBitmaps();
+                      if (isAdded() && binding != null) {
+                        releasePersistedPageBitmaps();
+                      } else {
+                        Log.d(
+                            TAG, "persistCompletedScan: session updated after the screen was left");
+                      }
                     });
                 // After the session update above was posted, so the job's result arrives later.
                 // Started from this thread: it must not depend on the screen still being shown.
