@@ -1638,6 +1638,8 @@ public class ExportFragment extends Fragment {
                         ownsOcrState,
                         selectedLocation,
                         convertToGrayscale);
+                if (finalUri == null)
+                  FileUtils.deleteFailedExportTarget(appContext, selectedLocation);
                 final int pageCountForIndex = isMulti ? pages.size() : 1;
                 postToUiSafe(
                     () -> {
@@ -1650,6 +1652,7 @@ public class ExportFragment extends Fragment {
                     });
               } catch (Exception e) {
                 Log.e(TAG, "Error during export", e);
+                FileUtils.deleteFailedExportTarget(appContext, selectedLocation);
                 postToUiSafe(
                     () ->
                         onPdfExportFailed(
@@ -2140,6 +2143,8 @@ public class ExportFragment extends Fragment {
                 } finally {
                   if (fullBitmap != null) fullPage.releasePage(0, fullBitmap);
                 }
+                if (exportUri == null)
+                  FileUtils.deleteFailedExportTarget(appContext, selectedLocation);
                 final Uri exportUriFinal = exportUri;
                 postToUiSafe(
                     () -> {
@@ -2174,6 +2179,7 @@ public class ExportFragment extends Fragment {
                     });
               } catch (Exception e) {
                 Log.e(TAG, "Error during JPEG export", e);
+                FileUtils.deleteFailedExportTarget(appContext, selectedLocation);
                 postToUiSafe(
                     () -> {
                       lastExportedDocumentUri = null;
@@ -2232,6 +2238,7 @@ public class ExportFragment extends Fragment {
     new Thread(
             () -> {
               java.util.zip.ZipOutputStream zos = null;
+              boolean failed = false;
               // Initialize progress for ZIP multi-image export
               final int totalPages = (pages == null) ? 0 : pages.size();
               postToUiSafe(
@@ -2344,6 +2351,7 @@ public class ExportFragment extends Fragment {
                     });
               } catch (Exception e) {
                 Log.e(TAG, "Error during ZIP export", e);
+                failed = true;
                 postToUiSafe(
                     () -> {
                       lastExportedDocumentUri = null;
@@ -2361,6 +2369,8 @@ public class ExportFragment extends Fragment {
                     // Best-effort; failure is non-critical
                   }
                 }
+                // After the stream is closed, so nothing is written to the removed file
+                if (failed) FileUtils.deleteFailedExportTarget(appContext, selectedLocation);
                 postToUiSafe(
                     () -> {
                       exportViewModel.setExporting(false);
