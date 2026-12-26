@@ -70,11 +70,17 @@ public class PaddleLanguageRouterTest {
     }
 
     @Test
-    public void resolve_chinese_japanese_korean_to_zh() {
+    public void resolve_chinese_japanese_to_zh() {
         assertEquals("zh", PaddleLanguageRouter.resolveRecModel("chi_sim"));
         assertEquals("zh", PaddleLanguageRouter.resolveRecModel("chi_tra"));
         assertEquals("zh", PaddleLanguageRouter.resolveRecModel("jpn"));
-        assertEquals("zh", PaddleLanguageRouter.resolveRecModel("kor"));
+    }
+
+    /** No bundled model can output Hangul, so Korean must not be routed to one. */
+    @Test
+    public void korean_is_not_routed_to_a_model() {
+        assertNull(PaddleLanguageRouter.resolveRecModel("kor"));
+        assertNull(PaddleLanguageRouter.resolveRecModel("ko"));
     }
 
     @Test

@@ -123,4 +123,11 @@ public class OCRUtilsTest {
     assertEquals("latin", OCRUtils.mapSystemLanguageToPaddleModel(null));
   }
 
+  /** No bundled model reads Hangul: Korean is neither preselected nor named in the group. */
+  @Test
+  public void korean_isNotOfferedAsSupported() {
+    assertEquals("latin", OCRUtils.mapSystemLanguageToPaddleModel(java.util.Locale.KOREAN));
+    assertEquals("Chinese/Japanese (Paddle)", OCRUtils.codeToBaseDisplayName("zh"));
+  }
+
 }

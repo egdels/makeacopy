@@ -55,7 +55,8 @@ public class OCRUtils {
       case "hi", "mr", "ne", "sa" -> "devanagari";
       case "th" -> "th";
       case "el" -> "el";
-      case "zh", "ja", "ko" -> "zh";
+        // Korean is not in this list: no bundled model can output Hangul
+      case "zh", "ja" -> "zh";
       default -> "latin";
     };
   }
@@ -75,7 +76,7 @@ public class OCRUtils {
       case "devanagari" -> "Devanagari script (Paddle)";
       case "th" -> "Thai (Paddle)";
       case "el" -> "Greek (Paddle)";
-      case "zh" -> "Chinese/Japanese/Korean (Paddle)";
+      case "zh" -> "Chinese/Japanese (Paddle)";
       default -> code + " (Paddle)";
     };
   }

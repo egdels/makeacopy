@@ -155,8 +155,7 @@ final class PaddleLanguageRouter {
     m.put("zh_tw", "zh");
     m.put("jpn", "zh");
     m.put("ja", "zh");
-    m.put("kor", "zh");
-    m.put("ko", "zh");
+    // No "kor"/"ko": the dictionaries of the bundled models hold next to no Hangul.
 
     LANG_TO_MODEL = Collections.unmodifiableMap(m);
   }
