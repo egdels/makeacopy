@@ -157,7 +157,7 @@ public final class OcrBackgroundJobs {
       }
 
       helper = ocrHelperSupplier.get();
-      configureHelper(helper, languageOpt);
+      configureHelper(app, helper, languageOpt);
 
       OcrRecognitionPipeline.Options prefs = readJobPrefs(app);
 
@@ -228,8 +228,20 @@ public final class OcrBackgroundJobs {
     return bmp;
   }
 
-  /** Applies the language (mirrors OCRFragment). */
-  private static void configureHelper(OCRHelper helper, String languageOpt) {
+  /** Applies the language and the detection quality option (mirrors OCRFragment). */
+  private static void configureHelper(Context app, OCRHelper helper, String languageOpt) {
+    // "Best OCR quality" (default on) applies to every OCR run, not only to the OCR screen;
+    // without it the job detected at the lower resolution and found fewer small lines.
+    boolean bestOcr = true;
+    try {
+      bestOcr =
+          app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+              .getBoolean(de.schliweb.makeacopy.ui.ocr.OCRFragment.BUNDLE_PADDLE_BEST_OCR, true);
+    } catch (Throwable ignore) {
+      // keep the default
+    }
+    helper.setPaddleHighQualityDetectionEnabled(bestOcr);
+    Log.d(TAG, "configureHelper: best OCR quality=" + bestOcr);
     // Determine effective language: use provided, else map from system locale
     String effLang = OCRUtils.resolveEffectiveLanguage(languageOpt);
     try {
