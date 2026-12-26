@@ -11,6 +11,7 @@ package de.schliweb.makeacopy.utils.ocr;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.util.Log;
 import de.schliweb.makeacopy.utils.ocr.paddle.PaddleEngineFactory;
 import de.schliweb.makeacopy.utils.ocr.paddle.PaddleOcrEngine;
 import java.util.ArrayList;
@@ -20,6 +21,8 @@ import java.util.regex.Pattern;
 
 /** Runs PaddleOCR for one language group; one instance per OCR job. */
 public class OCRHelper implements AutoCloseable {
+  private static final String TAG = "OCRHelper";
+
   private static final Pattern NUMERIC_ENTITY_PATTERN = Pattern.compile("&#([xX]?[0-9A-Fa-f]+);");
 
   private final Context context;
@@ -82,15 +85,35 @@ public class OCRHelper implements AutoCloseable {
     return context != null && PaddleEngineFactory.isLanguageBundled(context, lang);
   }
 
+  /**
+   * Runs OCR on the bitmap.
+   *
+   * @return the recognised text and words; empty when the page holds no text
+   * @throws OcrFailedException when the engine could not be created or the run failed. A failure is
+   *     never reported as an empty result: callers store empty results as "no text on this page".
+   */
   public OcrResultWords runOcrWithWords(Bitmap bitmap) {
     try (OcrEngine engine = PaddleEngineProvider.create(context, language)) {
-      if (engine == null) return new OcrResultWords("", null, new ArrayList<>());
+      if (engine == null) {
+        throw new OcrFailedException("OCR engine unavailable for language " + language, null);
+      }
       if (engine instanceof PaddleOcrEngine paddleEngine) {
         paddleEngine.setHighQualityDetectionEnabled(paddleHighQualityDetectionEnabled);
       }
       return engine.run(bitmap);
+    } catch (OcrFailedException e) {
+      Log.e(TAG, "runOcrWithWords: " + e.getMessage());
+      throw e;
     } catch (Exception e) {
-      return new OcrResultWords("", null, new ArrayList<>());
+      Log.e(TAG, "runOcrWithWords: OCR run failed", e);
+      throw new OcrFailedException("OCR run failed: " + e, e);
+    }
+  }
+
+  /** An OCR run that did not produce a result, as opposed to a page without text. */
+  public static final class OcrFailedException extends RuntimeException {
+    public OcrFailedException(String message, Throwable cause) {
+      super(message, cause);
     }
   }
 

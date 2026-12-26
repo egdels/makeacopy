@@ -83,6 +83,48 @@ public final class PaddleEngineFactory {
    * method completes execution without failure.
    */
   public static void releaseAll() {
+    synchronized (RUN_GATE) {
+      if (activeRuns > 0) {
+        // A run is using the shared sessions; closing them now would abort it. The last run to
+        // finish releases instead.
+        releasePending = true;
+        return;
+      }
+      releaseNow();
+    }
+  }
+
+  private static final Object RUN_GATE = new Object();
+  private static int activeRuns;
+  private static boolean releasePending;
+
+  /** Marks the start of a recognition run; the shared sessions stay open until it ends. */
+  static void beginRun() {
+    synchronized (RUN_GATE) {
+      activeRuns++;
+    }
+  }
+
+  /** Marks the end of a recognition run and carries out a release requested meanwhile. */
+  static void endRun() {
+    synchronized (RUN_GATE) {
+      if (activeRuns > 0) activeRuns--;
+      if (activeRuns == 0 && releasePending) {
+        releasePending = false;
+        releaseNow();
+      }
+    }
+  }
+
+  @androidx.annotation.VisibleForTesting
+  static boolean isReleasePending() {
+    synchronized (RUN_GATE) {
+      return releasePending;
+    }
+  }
+
+  // Called with RUN_GATE held, so no run can start while the sessions are being closed.
+  private static void releaseNow() {
     try {
       PaddleDetRunner.releaseInstance();
     } catch (Throwable ignored) {

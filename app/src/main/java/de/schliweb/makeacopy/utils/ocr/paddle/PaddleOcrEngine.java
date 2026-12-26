@@ -161,7 +161,12 @@ public final class PaddleOcrEngine implements OcrEngine {
     if (bitmap == null || bitmap.isRecycled()) {
       return new OCRHelper.OcrResultWords("", null, new java.util.ArrayList<>());
     }
-    return runInternal(bitmap);
+    PaddleEngineFactory.beginRun();
+    try {
+      return runInternal(bitmap);
+    } finally {
+      PaddleEngineFactory.endRun();
+    }
   }
 
   /**
@@ -253,15 +258,8 @@ public final class PaddleOcrEngine implements OcrEngine {
    * system resources.
    */
   void release() {
-    try {
-      PaddleDetRunner.releaseInstance();
-    } catch (Throwable t) {
-      Log.w(TAG, "Det releaseInstance failed", t);
-    }
-    try {
-      PaddleRecRunner.releaseAll();
-    } catch (Throwable t) {
-      Log.w(TAG, "Rec releaseAll failed", t);
-    }
+    // The sessions are shared by every engine in the process; the factory waits for runs that are
+    // still using them.
+    PaddleEngineFactory.releaseAll();
   }
 }
