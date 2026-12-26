@@ -203,12 +203,14 @@ final class ExportTxtHelper {
       }
     } catch (java.io.FileNotFoundException | SecurityException e) {
       Log.e(TAG, "writeTxtToUri: Permission or file error during TXT export", e);
+      de.schliweb.makeacopy.utils.infra.FileUtils.deleteFailedExportTarget(context, txtUri);
       UIUtils.showToast(
           context,
           context.getString(R.string.error_exporting_ocr_text_with_reason, e.getMessage()),
           Toast.LENGTH_SHORT);
     } catch (IOException e) {
       Log.e(TAG, "writeTxtToUri: I/O error during TXT export", e);
+      de.schliweb.makeacopy.utils.infra.FileUtils.deleteFailedExportTarget(context, txtUri);
       UIUtils.showToast(
           context,
           context.getString(R.string.error_exporting_ocr_text_with_reason, e.getMessage()),

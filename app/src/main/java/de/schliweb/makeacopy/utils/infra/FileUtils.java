@@ -251,6 +251,24 @@ public class FileUtils {
   }
 
   /**
+   * Removes the target of an export that failed, so no empty or half-written file with the chosen
+   * name stays behind. Best effort: a target that cannot be deleted is left alone.
+   *
+   * @return {@code true} if the file was removed
+   */
+  public static boolean deleteFailedExportTarget(Context context, Uri target) {
+    if (context == null || target == null) return false;
+    try {
+      boolean deleted = DocumentsContract.deleteDocument(context.getContentResolver(), target);
+      Log.i(TAG, "deleteFailedExportTarget: removed=" + deleted);
+      return deleted;
+    } catch (Exception | LinkageError e) {
+      Log.w(TAG, "deleteFailedExportTarget: could not remove the target", e);
+      return false;
+    }
+  }
+
+  /**
    * Opens the target for writing and discards what it held before.
    *
    * <p>Since Android 10 the plain mode {@code "w"} no longer truncates: when the user picks an
