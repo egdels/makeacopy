@@ -1364,16 +1364,33 @@ public class ExportFragment extends Fragment {
     if (!InboxExporter.hasValidPermission(ctx, inboxTreeUri)) return false;
     String baseName =
         InboxExporter.buildInboxBaseName(ExportPrefsHelper.getInboxFilenameTemplate(ctx));
-    String mimeType = exportAsJpeg ? "image/jpeg" : "application/pdf";
-    String extension = exportAsJpeg ? ".jpg" : ".pdf";
+    // Several pages as JPEG go into one ZIP, as with the file picker. A .jpg target would stay
+    // empty: the single-image export refuses more than one page.
+    List<CompletedScan> pages =
+        exportSessionViewModel != null ? exportSessionViewModel.getPages().getValue() : null;
+    boolean asZip = exportAsJpeg && pages != null && pages.size() > 1;
+    String mimeType = asZip ? "application/zip" : exportAsJpeg ? "image/jpeg" : "application/pdf";
+    String extension = asZip ? ".zip" : exportAsJpeg ? ".jpg" : ".pdf";
     Uri fileUri = InboxExporter.createFileInInbox(ctx, inboxTreeUri, mimeType, baseName, extension);
     if (fileUri == null) return false;
     lastExportedPdfName = selectExportTarget(FileUtils.ensureExtension(ctx, fileUri, extension));
     inboxExportInProgress = true;
-    if (exportAsJpeg) {
+    if (asZip) {
+      performJpegZipExport();
+    } else if (exportAsJpeg) {
       performJpegExport();
     } else {
       performExport();
+    }
+    if (!Boolean.TRUE.equals(exportViewModel.isExporting().getValue())) {
+      // The export refused to start (it has shown why). Without this the flag would send the TXT
+      // of the next export to the inbox, and the empty target file would stay behind.
+      inboxExportInProgress = false;
+      try {
+        android.provider.DocumentsContract.deleteDocument(ctx.getContentResolver(), fileUri);
+      } catch (Exception e) {
+        Log.w(TAG, "startInboxExport: could not remove the unused target file", e);
+      }
     }
     return true;
   }
@@ -2313,9 +2330,9 @@ public class ExportFragment extends Fragment {
                         indexScanLibraryAsync(displayName, totalPages, exportUri);
                         markDocumentExportedAsync();
                         // End: index
-                        // ZIP export has no inbox mode: the TXT always goes through the file picker
                         startTxtExport(
-                            Boolean.TRUE.equals(exportViewModel.isIncludeOcr().getValue()), false);
+                            Boolean.TRUE.equals(exportViewModel.isIncludeOcr().getValue()),
+                            inboxExportInProgress);
                       } else {
                         lastExportedDocumentUri = null;
                         setShareButtonsEnabled(false);
@@ -2349,6 +2366,7 @@ public class ExportFragment extends Fragment {
                       exportViewModel.setExporting(false);
                       exportViewModel.setExportProgress(0);
                       exportViewModel.setExportProgressMax(0);
+                      maybeAutoNewScan();
                     });
               }
             })
