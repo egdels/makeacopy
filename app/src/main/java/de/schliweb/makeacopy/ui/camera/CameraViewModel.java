@@ -24,6 +24,13 @@ public class CameraViewModel extends BaseViewModel {
   private final MutableLiveData<Boolean> mCameraPermissionGranted;
   private final MutableLiveData<String> mImagePath = new MutableLiveData<>();
 
+  /** Flashlight wish and low-light prompt state; outlives the camera screen of a single page. */
+  private final TorchWish torchWish = new TorchWish();
+
+  TorchWish getTorchWish() {
+    return torchWish;
+  }
+
   public CameraViewModel() {
     super("Camera Fragment");
 

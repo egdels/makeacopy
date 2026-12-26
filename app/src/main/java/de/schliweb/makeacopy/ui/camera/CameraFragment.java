@@ -218,7 +218,6 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   private Sensor lightSensor;
   private boolean hasLightSensor = false;
   private boolean lowLightPromptShown = false;
-  private long lastPromptTime = 0;
   private boolean isLowLightDialogVisible = false;
 
   /**
@@ -891,8 +890,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
             }
             hasFlash = camera.getCameraInfo().hasFlashUnit();
             binding.buttonFlash.setVisibility(hasFlash ? View.VISIBLE : View.GONE);
-            isFlashlightOn = false;
-            binding.buttonFlash.setImageResource(R.drawable.ic_flash_off);
+            restoreTorchForNewScreen();
             applySelectedZoomRatio();
             binding.textCamera.setText(R.string.camera_ready_tap_the_button_to_scan_a_document);
             logCameraCapabilities();
@@ -1881,6 +1879,20 @@ public class CameraFragment extends Fragment implements SensorEventListener {
         },
         2500);
 
+    // What the camera really does, next to what the screen shows
+    camera
+        .getCameraInfo()
+        .getTorchState()
+        .observe(
+            getViewLifecycleOwner(),
+            st ->
+                Log.i(
+                    TAG,
+                    "TorchDiag: torch="
+                        + (st != null && st == androidx.camera.core.TorchState.ON ? "ON" : "OFF")
+                        + " shown="
+                        + (isFlashlightOn ? "ON" : "OFF")));
+
     // CameraState errors → first try to rebind without Analysis
     camera
         .getCameraInfo()
@@ -1888,6 +1900,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
         .observe(
             getViewLifecycleOwner(),
             s -> {
+              if (s.getType() == CameraState.Type.OPEN) onCameraOpened();
               CameraState.StateError err = s.getError();
               if (err != null) {
                 Log.w(TAG, "CameraState error: " + err.getCode());
@@ -2252,6 +2265,9 @@ public class CameraFragment extends Fragment implements SensorEventListener {
       Log.i(
           TAG, "toggleFlashlight: " + (newState ? "ON" : "OFF") + " (was=" + isFlashlightOn + ")");
       isFlashlightOn = newState;
+      if (cameraViewModel != null) {
+        cameraViewModel.getTorchWish().set(newState, android.os.SystemClock.elapsedRealtime());
+      }
       camera.getCameraControl().enableTorch(isFlashlightOn);
       if (binding != null) {
         binding.buttonFlash.setImageResource(
@@ -2274,6 +2290,95 @@ public class CameraFragment extends Fragment implements SensorEventListener {
             getString(R.string.error_toggling_flashlight, e.getMessage()),
             Toast.LENGTH_SHORT);
     }
+  }
+
+  /** Whether the document being scanned already has a page. */
+  private boolean documentHasPages() {
+    try {
+      java.util.List<de.schliweb.makeacopy.ui.export.session.CompletedScan> pages =
+          new ViewModelProvider(requireActivity())
+              .get(de.schliweb.makeacopy.ui.export.session.ExportSessionViewModel.class)
+              .getPages()
+              .getValue();
+      return pages != null && !pages.isEmpty();
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
+   * A new camera screen is bound: the lamp the user switched on for this document comes back. The
+   * screen is rebuilt for every page, so without this the lamp would go out after each one.
+   */
+  private void restoreTorchForNewScreen() {
+    boolean want =
+        hasFlash
+            && cameraViewModel != null
+            && cameraViewModel
+                .getTorchWish()
+                .onCameraReady(documentHasPages(), android.os.SystemClock.elapsedRealtime());
+    applyTorch(want, "new screen");
+  }
+
+  private void applyTorch(boolean on, String why) {
+    isFlashlightOn = on;
+    if (binding != null) {
+      binding.buttonFlash.setImageResource(on ? R.drawable.ic_flash_on : R.drawable.ic_flash_off);
+    }
+    if (on && camera != null) {
+      try {
+        camera.getCameraControl().enableTorch(true);
+        Log.i(TAG, "TorchDiag: lamp restored (" + why + ")");
+      } catch (RuntimeException e) {
+        Log.w(TAG, "TorchDiag: could not restore the lamp", e);
+      }
+    }
+  }
+
+  /**
+   * The camera device is open: after the first bind and after every return to the app. Closing the
+   * camera drops lamp, zoom, exposure compensation and manual focus, while the controls keep
+   * showing them. They are applied again here.
+   */
+  private void onCameraOpened() {
+    if (camera == null) return;
+    ZoomState zoom = camera.getCameraInfo().getZoomState().getValue();
+    ExposureState ev = camera.getCameraInfo().getExposureState();
+    Log.i(
+        TAG,
+        "TorchDiag: camera open, zoom="
+            + (zoom != null ? zoom.getZoomRatio() : -1f)
+            + " ev="
+            + (ev != null ? ev.getExposureCompensationIndex() : 0)
+            + " torch shown="
+            + (isFlashlightOn ? "ON" : "OFF"));
+    if (binding == null || !isAdded()) return;
+    if (isFlashlightOn) {
+      boolean want =
+          hasFlash
+              && cameraViewModel != null
+              && cameraViewModel
+                  .getTorchWish()
+                  .onCameraReopened(android.os.SystemClock.elapsedRealtime());
+      applyTorch(want, "camera reopened");
+    }
+    // Also applies the manual focus distance again
+    applySelectedZoomRatio();
+    Context ctx = getContext();
+    if (ctx != null
+        && ctx.getSharedPreferences("export_options", Context.MODE_PRIVATE)
+            .getBoolean(OptionsDialogFragment.BUNDLE_EXPOSURE_COMPENSATION, false)) {
+      applyExposureCompensation(
+          ctx.getSharedPreferences("export_options", Context.MODE_PRIVATE)
+              .getInt(PREF_EXPOSURE_INDEX, 0));
+    }
+    ZoomState applied = camera.getCameraInfo().getZoomState().getValue();
+    Log.i(
+        TAG,
+        "TorchDiag: settings applied, zoom="
+            + (applied != null ? applied.getZoomRatio() : -1f)
+            + " wanted="
+            + selectedZoomRatio);
   }
 
   private void turnOffFlashlight() {
@@ -2434,7 +2539,10 @@ public class CameraFragment extends Fragment implements SensorEventListener {
   private void showLowLightPrompt() {
     if (!isAdded() || binding == null || isLowLightDialogVisible || importInProgress) return;
     long now = System.currentTimeMillis();
-    if (lowLightPromptShown || (now - lastPromptTime) < MIN_TIME_BETWEEN_PROMPTS) return;
+    long mono = android.os.SystemClock.elapsedRealtime();
+    if (lowLightPromptShown
+        || cameraViewModel == null
+        || !cameraViewModel.getTorchWish().mayPrompt(mono)) return;
     if (!isLowLightPromptEnabled()) return;
 
     // Accessibility Mode: speak hint instead of showing dialog
@@ -2444,7 +2552,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
         announce(R.string.a11y_low_light_toggle_flash);
       }
       lowLightPromptShown = true;
-      lastPromptTime = now;
+      cameraViewModel.getTorchWish().promptShown(mono);
       return;
     }
 
@@ -2462,7 +2570,12 @@ public class CameraFragment extends Fragment implements SensorEventListener {
                     }
                   })
               .setNegativeButton(
-                  android.R.string.cancel, (dialogInterface, id) -> dialogInterface.dismiss())
+                  android.R.string.cancel,
+                  (dialogInterface, id) -> {
+                    // Not again for this document; the prompt is not a per-page question
+                    if (cameraViewModel != null) cameraViewModel.getTorchWish().promptDeclined();
+                    dialogInterface.dismiss();
+                  })
               // Same setting as "Ask about flashlight in low light" in the options dialog
               .setNeutralButton(
                   R.string.low_light_dont_ask_again,
@@ -2475,7 +2588,7 @@ public class CameraFragment extends Fragment implements SensorEventListener {
       dialog.show();
 
       lowLightPromptShown = true;
-      lastPromptTime = now;
+      cameraViewModel.getTorchWish().promptShown(mono);
     } catch (Exception e) {
       Log.e(TAG, "showLowLightPrompt error: " + e.getMessage(), e);
       isLowLightDialogVisible = false;
