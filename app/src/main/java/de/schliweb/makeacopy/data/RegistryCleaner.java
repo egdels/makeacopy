@@ -192,6 +192,12 @@ public class RegistryCleaner {
           TAG + ": cleanupOrphans: cannot resolve session references, skipping orphan dirs");
       return rep;
     }
+    // Same fail-safe when either index could not be read or was found damaged: an empty list then
+    // means "unknown", and deleting by it would remove every stored page.
+    if (!reg.isTrustworthy() || !DocumentSessionRepository.get(ctx).isTrustworthy()) {
+      System.err.println(TAG + ": cleanupOrphans: index not trustworthy, skipping orphan dirs");
+      return rep;
+    }
     File scansBase = new File(ctx.getFilesDir(), "scans");
     File[] children = scansBase.listFiles();
     if (children != null) {

@@ -16,11 +16,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import de.schliweb.makeacopy.ui.export.session.CompletedScan;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -377,8 +373,9 @@ public final class DocumentSessionRepository {
       repaired.add(id);
       out.add(s);
     }
-    if (missing) {
-      // Repair the persisted session so subsequent restores are consistent.
+    if (missing && registry.isTrustworthy()) {
+      // Repair the persisted session so subsequent restores are consistent. Not when the registry
+      // could not be read or was damaged: its pages are then unknown, not gone.
       save(session.withPageIds(repaired));
     }
     return out;
@@ -407,81 +404,62 @@ public final class DocumentSessionRepository {
     return e;
   }
 
+  /** Set by {@link #safeLoad()}: the index exists but could not be read. */
+  private boolean unreadable;
+
+  /**
+   * Loads the index for reading. A read error yields an empty store for this call only; {@link
+   * #persist} then refuses to store it, so an index that merely could not be read is never
+   * overwritten.
+   */
   private StoreFile safeLoad() {
     try {
-      return load();
-    } catch (Exception e) {
-      Log.w(TAG, "safeLoad: treating as empty due to error: " + e.getMessage());
+      StoreFile sf = IndexFileStore.load(indexFile, this::parse, TAG);
+      unreadable = false;
+      return sf != null ? sf : StoreFile.empty();
+    } catch (IOException e) {
+      Log.w(TAG, "safeLoad: index unreadable, not treating it as empty: " + e.getMessage());
+      unreadable = true;
       return StoreFile.empty();
     }
   }
 
-  private StoreFile load() throws IOException {
-    if (!indexFile.exists()) return StoreFile.empty();
-    try (FileInputStream fis = new FileInputStream(indexFile)) {
-      byte[] buffer = new byte[8192];
-      java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-      int read;
-      while ((read = fis.read(buffer)) != -1) baos.write(buffer, 0, read);
-      String json = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-      StoreFile sf = gson.fromJson(json, StoreFile.class);
-      if (sf == null) return StoreFile.empty();
-      if (sf.schemaVersion <= 0) sf.schemaVersion = 1;
-      if (sf.sessions == null) sf.sessions = new ArrayList<>();
-      // Normalize entries with missing optional fields robustly.
-      List<SessionEntry> valid = new ArrayList<>();
-      for (SessionEntry e : sf.sessions) {
-        if (e == null || e.documentId == null) continue;
-        if (e.pageIds == null) e.pageIds = new ArrayList<>();
-        valid.add(e);
-      }
-      sf.sessions = valid;
-      return sf;
+  @Nullable
+  private StoreFile parse(String json) {
+    StoreFile sf = gson.fromJson(json, StoreFile.class);
+    if (sf == null) return null;
+    if (sf.schemaVersion <= 0) sf.schemaVersion = 1;
+    if (sf.sessions == null) sf.sessions = new ArrayList<>();
+    // Normalize entries with missing optional fields robustly.
+    List<SessionEntry> valid = new ArrayList<>();
+    for (SessionEntry e : sf.sessions) {
+      if (e == null || e.documentId == null) continue;
+      if (e.pageIds == null) e.pageIds = new ArrayList<>();
+      valid.add(e);
     }
+    sf.sessions = valid;
+    return sf;
   }
 
   private void persist(StoreFile sf) {
+    if (unreadable) {
+      Log.w(TAG, "persist skipped: index unreadable, not overwriting it");
+      return;
+    }
     try {
-      writeAtomically(sf);
+      IndexFileStore.write(indexFile, gson.toJson(sf));
     } catch (IOException e) {
       Log.w(TAG, "persist failed: " + e.getMessage());
     }
   }
 
-  private void writeAtomically(StoreFile sf) throws IOException {
-    File dir = indexFile.getParentFile();
-    if (dir != null && !dir.exists()) {
-      //noinspection ResultOfMethodCallIgnored
-      dir.mkdirs();
-    }
-    String json = gson.toJson(sf);
-    File tmp = new File(indexFile.getParentFile(), indexFile.getName() + ".tmp");
-    try (FileOutputStream fos = new FileOutputStream(tmp)) {
-      fos.write(json.getBytes(StandardCharsets.UTF_8));
-      fos.flush();
-      try {
-        fos.getFD().sync();
-      } catch (Throwable ignore) {
-        // Best-effort; failure is non-critical
-      }
-    }
-    if (indexFile.exists() && !indexFile.delete()) {
-      Log.w(TAG, "writeAtomically: failed to delete old index, attempting overwrite via rename");
-    }
-    boolean renamed = tmp.renameTo(indexFile);
-    if (!renamed) {
-      try (FileChannel in = new FileInputStream(tmp).getChannel();
-          FileChannel out = new FileOutputStream(indexFile).getChannel()) {
-        long size = in.size();
-        long pos = 0;
-        while (pos < size) {
-          pos += out.transferFrom(in, pos, size - pos);
-        }
-        out.force(true);
-      }
-      //noinspection ResultOfMethodCallIgnored
-      tmp.delete();
-    }
+  /**
+   * False when the store cannot be relied on to list every referenced page: it could not be read,
+   * or a damaged index was set aside. Cleanup paths must not delete anything based on it then.
+   */
+  public synchronized boolean isTrustworthy() {
+    safeLoad();
+    return !unreadable && !IndexFileStore.hasQuarantined(indexFile);
   }
 
   // Internal JSON layout (schemaVersion 1). Unknown fields are ignored by Gson by design.

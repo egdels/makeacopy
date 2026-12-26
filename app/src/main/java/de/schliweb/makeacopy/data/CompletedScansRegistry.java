@@ -15,11 +15,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import de.schliweb.makeacopy.ui.export.session.CompletedScan;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -251,86 +247,52 @@ public final class CompletedScansRegistry {
 
   // ===== Persistence =====
 
+  /** Set by {@link #safeLoad()}: the index exists but could not be read. */
+  private boolean unreadable;
+
+  private static RegistryFile emptyFile() {
+    RegistryFile rf = new RegistryFile();
+    rf.version = 1;
+    rf.items = new ArrayList<>();
+    return rf;
+  }
+
+  /**
+   * Loads the index for reading. A read error yields an empty list for this call only; {@link
+   * #writeAtomically} then refuses to store it, so an index that merely could not be read is never
+   * overwritten.
+   */
   private RegistryFile safeLoad() {
     try {
-      return load();
-    } catch (Exception e) {
-      Log.w(TAG, "safeLoad: treating as empty due to error: " + e.getMessage());
-      RegistryFile rf = new RegistryFile();
-      rf.version = 1;
-      rf.items = new ArrayList<>();
-      return rf;
+      RegistryFile rf =
+          IndexFileStore.load(
+              indexFile,
+              json -> {
+                RegistryFile parsed = gson.fromJson(json, RegistryFile.class);
+                return (parsed == null || parsed.items == null) ? null : parsed;
+              },
+              TAG);
+      unreadable = false;
+      return rf != null ? rf : emptyFile();
+    } catch (IOException e) {
+      Log.w(TAG, "safeLoad: index unreadable, not treating it as empty: " + e.getMessage());
+      unreadable = true;
+      return emptyFile();
     }
-  }
-
-  private RegistryFile load() throws IOException {
-    if (!indexFile.exists()) {
-      RegistryFile rf = new RegistryFile();
-      rf.version = 1;
-      rf.items = new ArrayList<>();
-      return rf;
-    }
-    try (FileInputStream fis = new FileInputStream(indexFile)) {
-      byte[] buf = readAllBytesCompat(fis);
-      String json = new String(buf, StandardCharsets.UTF_8);
-      RegistryFile rf = gson.fromJson(json, RegistryFile.class);
-      if (rf == null || rf.items == null) {
-        RegistryFile empty = new RegistryFile();
-        empty.version = 1;
-        empty.items = new ArrayList<>();
-        return empty;
-      }
-      return rf;
-    }
-  }
-
-  private byte[] readAllBytesCompat(FileInputStream fis) throws IOException {
-    byte[] buffer = new byte[8192];
-    int read;
-    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-    while ((read = fis.read(buffer)) != -1) {
-      baos.write(buffer, 0, read);
-    }
-    return baos.toByteArray();
   }
 
   private void writeAtomically(RegistryFile rf) throws IOException {
-    File dir = indexFile.getParentFile();
-    if (dir != null && !dir.exists()) {
-      //noinspection ResultOfMethodCallIgnored
-      dir.mkdirs();
-    }
-    String json = gson.toJson(rf);
-    File tmp = new File(indexFile.getParentFile(), indexFile.getName() + ".tmp");
-    // Write
-    try (FileOutputStream fos = new FileOutputStream(tmp)) {
-      fos.write(json.getBytes(StandardCharsets.UTF_8));
-      fos.flush();
-      try {
-        fos.getFD().sync();
-      } catch (Throwable ignore) {
-        // Best-effort; failure is non-critical
-      }
-    }
-    // Replace
-    if (indexFile.exists() && !indexFile.delete()) {
-      Log.w(TAG, "writeAtomically: failed to delete old index, attempting overwrite via rename");
-    }
-    boolean renamed = tmp.renameTo(indexFile);
-    if (!renamed) {
-      // Fallback: copy via channel
-      try (FileChannel in = new FileInputStream(tmp).getChannel();
-          FileChannel out = new FileOutputStream(indexFile).getChannel()) {
-        long size = in.size();
-        long pos = 0;
-        while (pos < size) {
-          pos += out.transferFrom(in, pos, size - pos);
-        }
-        out.force(true);
-      }
-      //noinspection ResultOfMethodCallIgnored
-      tmp.delete();
-    }
+    if (unreadable) throw new IOException("registry index unreadable; not overwriting it");
+    IndexFileStore.write(indexFile, gson.toJson(rf));
+  }
+
+  /**
+   * False when the index cannot be relied on to list every page: it could not be read, or a damaged
+   * index was set aside. Cleanup paths must not delete or repair anything based on it then.
+   */
+  public synchronized boolean isTrustworthy() {
+    safeLoad();
+    return !unreadable && !IndexFileStore.hasQuarantined(indexFile);
   }
 
   /**
