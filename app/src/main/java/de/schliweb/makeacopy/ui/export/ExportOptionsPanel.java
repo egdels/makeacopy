@@ -59,6 +59,29 @@ public final class ExportOptionsPanel {
   private final TextView inboxFolderLabel;
   @Nullable private ActivityResultLauncher<Uri> inboxFolderLauncher;
 
+  // PDF quality: without a stored choice the preset follows the page count (High for one page,
+  // Standard for several). The dialog shows the preset in effect and stores one only when the
+  // user picks another; a plain confirm must not turn the automatic choice off.
+  private int pageCount;
+  private boolean presetStored;
+  private PdfQualityPreset presetAtOpen = PdfQualityPreset.STANDARD;
+
+  /** Number of pages of the open document; call before {@link #bind}. */
+  public void setPageCount(int pageCount) {
+    this.pageCount = pageCount;
+  }
+
+  /**
+   * The preset name to store on confirm, or null to leave the stored value (or its absence) as it
+   * is.
+   */
+  @androidx.annotation.VisibleForTesting
+  @Nullable
+  static String presetToStore(
+      boolean stored, PdfQualityPreset shownAtOpen, PdfQualityPreset selected) {
+    return (!stored && selected == shownAtOpen) ? null : selected.name();
+  }
+
   public ExportOptionsPanel(@NonNull View root) {
     this.root = root;
     cbIncludeOcr = root.findViewById(R.id.dialog_checkbox_include_ocr);
@@ -102,8 +125,9 @@ public final class ExportOptionsPanel {
             .putBoolean("include_ocr", includeOcr)
             .putBoolean("export_as_jpeg", asJpeg)
             .putString("document_cleanup_mode", cleanupMode.name())
-            .putString("pdf_preset", preset.name())
             .putString("page_format", pageFormat.name());
+    String presetToStore = presetToStore(presetStored, presetAtOpen, preset);
+    if (presetToStore != null) editor.putString("pdf_preset", presetToStore);
     if (pdfBwMode != null) editor.putString("pdf_bw_mode", pdfBwMode);
     else editor.remove("pdf_bw_mode");
     editor.apply();
@@ -150,13 +174,10 @@ public final class ExportOptionsPanel {
    */
   private void restoreRadioSelections(Context ctx, SharedPreferences prefs) {
     String pageFormatSaved = prefs.getString("page_format", PageFormat.FIT_TO_IMAGE.name());
-    // pick default preset if none saved: High for single page, Standard for multi (ExportFragment
-    // will compute page count; here fallback Standard)
-    String presetSaved = prefs.getString("pdf_preset", null);
-    PdfQualityPreset preset =
-        presetSaved != null
-            ? PdfQualityPreset.fromName(presetSaved, PdfQualityPreset.STANDARD)
-            : PdfQualityPreset.STANDARD;
+    // Nothing saved: show the preset the export would use for this document
+    PdfQualityPreset preset = ExportPrefsHelper.resolvePreset(ctx, pageCount);
+    presetStored = prefs.getString("pdf_preset", null) != null;
+    presetAtOpen = preset;
 
     check(
         R.id.dialog_document_cleanup_group,

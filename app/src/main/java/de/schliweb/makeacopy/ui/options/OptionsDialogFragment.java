@@ -519,6 +519,12 @@ public class OptionsDialogFragment extends DialogFragment {
     }
     this.ocrPanel = ocrPanel;
     exportPanel = new ExportOptionsPanel(view);
+    java.util.List<de.schliweb.makeacopy.ui.export.session.CompletedScan> openPages =
+        new androidx.lifecycle.ViewModelProvider(requireActivity())
+            .get(de.schliweb.makeacopy.ui.export.session.ExportSessionViewModel.class)
+            .getPages()
+            .getValue();
+    exportPanel.setPageCount(openPages == null ? 0 : openPages.size());
     exportPanel.bind(ctx, ExportOptionsPanel.Formats.ALL, inboxFolderLauncher);
     LibraryOptionsPanel libraryPanel = new LibraryOptionsPanel(view);
     libraryPanel.bind(ctx);
