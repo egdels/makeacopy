@@ -1703,18 +1703,11 @@ public class TrapezoidSelectionView extends View {
       return createDefaultViewCoordinates();
     }
 
-    // Apply additional processing specific to TrapezoidSelectionView
-
-    // Apply small inset to avoid edge cases
-    double insetFactor = 0.01; // 1% inset
+    // Only clamp into the view. A corner on the image edge stays there: moving it inwards would
+    // cut a strip off every page that is confirmed unchanged (PDF pages, already cropped images).
     for (int i = 0; i < viewCoordinates.length; i++) {
-      double viewX = viewCoordinates[i].x;
-      double viewY = viewCoordinates[i].y;
-
-      if (viewX <= 0) viewX = viewWidth * insetFactor;
-      if (viewX >= viewWidth) viewX = viewWidth * (1 - insetFactor);
-      if (viewY <= 0) viewY = viewHeight * insetFactor;
-      if (viewY >= viewHeight) viewY = viewHeight * (1 - insetFactor);
+      double viewX = clampToView(viewCoordinates[i].x, viewWidth);
+      double viewY = clampToView(viewCoordinates[i].y, viewHeight);
 
       viewCoordinates[i] = new Point(viewX, viewY);
 
@@ -1748,6 +1741,12 @@ public class TrapezoidSelectionView extends View {
    *
    * @return Array of 4 points forming a default trapezoid
    */
+  /** Limits a view coordinate to {@code [0, size]}; rounding may put it just outside. */
+  static double clampToView(double value, int size) {
+    if (!Double.isFinite(value)) return value;
+    return Math.max(0, Math.min(size, value));
+  }
+
   private Point[] createDefaultViewCoordinates() {
     int width = getWidth();
     int height = getHeight();
