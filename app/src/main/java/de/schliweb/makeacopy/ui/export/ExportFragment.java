@@ -119,7 +119,16 @@ public class ExportFragment extends Fragment {
 
   // Session 3: serializes all DocumentSession persistence I/O (sync/restore/discard) so writes
   // stay ordered and off the main thread.
-  private final ExecutorService documentSessionExecutor = Executors.newSingleThreadExecutor();
+  // One for the whole app: the export screen is rebuilt for every scan, and an executor per
+  // instance was never shut down. A shared one also keeps the session writes of two screens in
+  // order.
+  private static final ExecutorService documentSessionExecutor =
+      Executors.newSingleThreadExecutor(
+          r -> {
+            Thread t = new Thread(r, "document-session");
+            t.setDaemon(true);
+            return t;
+          });
   private int previewRenderGeneration = 0;
   // Multipage: guards against stale results when the user quickly selects several pages while
   // page bitmaps are decoded off the main thread.
