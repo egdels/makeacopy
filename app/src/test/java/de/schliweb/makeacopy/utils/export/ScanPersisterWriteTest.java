@@ -12,7 +12,10 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-/** A page image that could not be written must not stay behind as if it were a page. */
+/**
+ * A page image that could not be written must not stay behind as if it were a page, and must not
+ * destroy the image a re-edited page already has.
+ */
 public class ScanPersisterWriteTest {
 
   @Rule public TemporaryFolder tmp = new TemporaryFolder();
@@ -20,7 +23,7 @@ public class ScanPersisterWriteTest {
   @Test
   public void successfulWrite_keepsTheFile() throws Exception {
     File page = new File(tmp.getRoot(), "page.jpg");
-    ScanPersister.writeOrDelete(
+    ScanPersister.writeOrKeepOld(
         page,
         out -> {
           out.write(new byte[] {1, 2, 3});
@@ -35,7 +38,7 @@ public class ScanPersisterWriteTest {
     assertThrows(
         IOException.class,
         () ->
-            ScanPersister.writeOrDelete(
+            ScanPersister.writeOrKeepOld(
                 page,
                 out -> {
                   out.write(new byte[] {1});
@@ -51,7 +54,7 @@ public class ScanPersisterWriteTest {
         assertThrows(
             IOException.class,
             () ->
-                ScanPersister.writeOrDelete(
+                ScanPersister.writeOrKeepOld(
                     page,
                     out -> {
                       out.write(new byte[] {1});
@@ -59,5 +62,36 @@ public class ScanPersisterWriteTest {
                     }));
     assertTrue(e.getMessage().contains("No space left"));
     assertFalse(page.exists());
+  }
+
+  @Test
+  public void failedRewrite_keepsThePreviousImage() throws Exception {
+    File page = new File(tmp.getRoot(), "page.jpg");
+    Files.write(page.toPath(), new byte[] {9, 9, 9, 9});
+    assertThrows(
+        IOException.class,
+        () ->
+            ScanPersister.writeOrKeepOld(
+                page,
+                out -> {
+                  out.write(new byte[] {1});
+                  return false;
+                }));
+    assertArrayEquals(new byte[] {9, 9, 9, 9}, Files.readAllBytes(page.toPath()));
+    assertFalse(new File(tmp.getRoot(), "page.jpg.tmp").exists());
+  }
+
+  @Test
+  public void successfulRewrite_replacesThePreviousImage() throws Exception {
+    File page = new File(tmp.getRoot(), "page.jpg");
+    Files.write(page.toPath(), new byte[] {9, 9, 9, 9});
+    ScanPersister.writeOrKeepOld(
+        page,
+        out -> {
+          out.write(new byte[] {1, 2});
+          return true;
+        });
+    assertArrayEquals(new byte[] {1, 2}, Files.readAllBytes(page.toPath()));
+    assertFalse(new File(tmp.getRoot(), "page.jpg.tmp").exists());
   }
 }
