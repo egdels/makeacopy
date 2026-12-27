@@ -41,6 +41,29 @@ public final class ScanPersister {
    */
   public static final int PAGE_JPEG_QUALITY = 90;
 
+  /** Writes an image into a stream; {@code false} means nothing usable was written. */
+  interface ImageEncoder {
+    boolean encode(java.io.OutputStream out) throws java.io.IOException;
+  }
+
+  /**
+   * Writes {@code file} through {@code encoder}. A write that fails, or an encoder that reports
+   * failure, removes the file and throws: a page must not be registered with a missing or broken
+   * image, it would only show up later as a page that cannot be exported.
+   */
+  static void writeOrDelete(File file, ImageEncoder encoder) throws java.io.IOException {
+    boolean ok = false;
+    try (FileOutputStream fos = new FileOutputStream(file)) {
+      ok = encoder.encode(fos);
+      fos.flush();
+    } finally {
+      if (!ok && file.exists() && !file.delete()) {
+        Log.w(TAG, "writeOrDelete: could not remove the unusable file");
+      }
+    }
+    if (!ok) throw new java.io.IOException("Image could not be encoded: " + file.getName());
+  }
+
   /**
    * Persist the given in-memory scan to disk and registry.
    *
@@ -96,10 +119,9 @@ public final class ScanPersister {
     File page = new File(dir, "page.jpg");
     // The cleaned preview belongs to the old page image
     CleanedPreviewCache.invalidate(dir);
-    try (FileOutputStream fos = new FileOutputStream(page)) {
-      baked.compress(Bitmap.CompressFormat.JPEG, PAGE_JPEG_QUALITY, fos);
-      fos.flush();
-    }
+    final Bitmap pageSource = baked;
+    writeOrDelete(
+        page, out -> pageSource.compress(Bitmap.CompressFormat.JPEG, PAGE_JPEG_QUALITY, out));
     // Create thumbnail from baked image (no additional rotation)
     Bitmap sourceForThumb = baked;
     int w = sourceForThumb.getWidth();
@@ -117,6 +139,7 @@ public final class ScanPersister {
     } catch (Throwable ignore) {
       // Best-effort; failure is non-critical
     }
+    if (thumb != sourceForThumb && !thumb.isRecycled()) thumb.recycle();
     if (sourceForThumb != bmp && sourceForThumb != null && sourceForThumb != baked) {
       try {
         sourceForThumb.recycle();
