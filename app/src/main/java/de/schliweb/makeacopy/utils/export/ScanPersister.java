@@ -41,6 +41,38 @@ public final class ScanPersister {
    */
   public static final int PAGE_JPEG_QUALITY = 90;
 
+  /** Writes an image into a stream; {@code false} means nothing usable was written. */
+  interface ImageEncoder {
+    boolean encode(java.io.OutputStream out) throws java.io.IOException;
+  }
+
+  /**
+   * Writes {@code file} through {@code encoder}, into a temporary file next to it that replaces
+   * {@code file} only after a complete write. A write that fails, or an encoder that reports
+   * failure, throws and leaves {@code file} as it was: a new page gets no image at all, a re-edited
+   * page keeps its previous one. A page must not be registered with a missing or broken image, it
+   * would only show up later as a page that cannot be exported.
+   */
+  static void writeOrKeepOld(File file, ImageEncoder encoder) throws java.io.IOException {
+    File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+    boolean ok = false;
+    try {
+      try (FileOutputStream fos = new FileOutputStream(tmp)) {
+        ok = encoder.encode(fos);
+        fos.flush();
+      }
+      if (!ok) throw new java.io.IOException("Image could not be encoded: " + file.getName());
+      ok = false;
+      java.nio.file.Files.move(
+          tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      ok = true;
+    } finally {
+      if (!ok && tmp.exists() && !tmp.delete()) {
+        Log.w(TAG, "writeOrKeepOld: could not remove the temporary file");
+      }
+    }
+  }
+
   /**
    * Persist the given in-memory scan to disk and registry.
    *
@@ -96,10 +128,9 @@ public final class ScanPersister {
     File page = new File(dir, "page.jpg");
     // The cleaned preview belongs to the old page image
     CleanedPreviewCache.invalidate(dir);
-    try (FileOutputStream fos = new FileOutputStream(page)) {
-      baked.compress(Bitmap.CompressFormat.JPEG, PAGE_JPEG_QUALITY, fos);
-      fos.flush();
-    }
+    final Bitmap pageSource = baked;
+    writeOrKeepOld(
+        page, out -> pageSource.compress(Bitmap.CompressFormat.JPEG, PAGE_JPEG_QUALITY, out));
     // Create thumbnail from baked image (no additional rotation)
     Bitmap sourceForThumb = baked;
     int w = sourceForThumb.getWidth();
@@ -117,6 +148,7 @@ public final class ScanPersister {
     } catch (Throwable ignore) {
       // Best-effort; failure is non-critical
     }
+    if (thumb != sourceForThumb && !thumb.isRecycled()) thumb.recycle();
     if (sourceForThumb != bmp && sourceForThumb != null && sourceForThumb != baked) {
       try {
         sourceForThumb.recycle();
@@ -193,9 +225,9 @@ public final class ScanPersister {
    * <p>The edited bitmap becomes the new authoritative working copy: page.jpg and thumb.jpg are
    * rewritten in place and the registry entry is replaced. Because the page image changed, any
    * previous OCR artifacts (text.txt, words.json, page.ocr.json) are semantically stale and are
-   * physically deleted before persisting, so they can never leak into a later export. The resulting
-   * page status is {@code IMPORTED} (no OCR), never a stale {@code OCR_COMPLETE}. Source provenance
-   * ({@code sourceType}, {@code pdfPageIndex}) is preserved by {@link #persist}.
+   * physically deleted once the new image is written, so they can never leak into a later export.
+   * The resulting page status is {@code IMPORTED} (no OCR), never a stale {@code OCR_COMPLETE}.
+   * Source provenance ({@code sourceType}, {@code pdfPageIndex}) is preserved by {@link #persist}.
    *
    * @param appContext application context
    * @param edited completed scan carrying the SAME id as the original page plus the freshly edited
@@ -209,6 +241,10 @@ public final class ScanPersister {
       throw new IllegalArgumentException("Invalid arguments for persistEditedPage");
     }
     File dir = new File(appContext.getFilesDir(), "scans/" + edited.id());
+    // The image first: when it cannot be written, the page keeps its old image and its OCR.
+    // persist() writes no OCR files without text and words, so removing the old ones afterwards
+    // leaves the same state as before.
+    CompletedScan persisted = persist(appContext, edited, null, null);
     for (String stale :
         new String[] {PageOcrFiles.TEXT_FILE, PageOcrFiles.WORDS_FILE, PageOcrFiles.EDITED_FILE}) {
       File f = new File(dir, stale);
@@ -216,6 +252,6 @@ public final class ScanPersister {
         Log.w(TAG, "persistEditedPage: failed to delete stale OCR artifact " + LogSafe.file(f));
       }
     }
-    return persist(appContext, edited, null, null);
+    return persisted;
   }
 }
