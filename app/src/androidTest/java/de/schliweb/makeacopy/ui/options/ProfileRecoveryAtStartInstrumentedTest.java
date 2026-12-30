@@ -36,8 +36,8 @@ import org.junit.runner.RunWith;
 
 /**
  * What cropping and export read after a change of profile was cut short and the app was started
- * again, without the options being opened. Runs the application's first startup step on preference
- * files of its own.
+ * again, without the options being opened. Runs the step with which the application finishes such
+ * a change as it starts, on preference files of its own.
  */
 @RunWith(AndroidJUnit4.class)
 public class ProfileRecoveryAtStartInstrumentedTest {
@@ -82,8 +82,9 @@ public class ProfileRecoveryAtStartInstrumentedTest {
   @Test
   public void aConfirmThatWasCutShortIsFinished() {
     // why: the next scan was cropped for one profile and sent to its folder with the OCR choice of
-    //      the other, until the options happened to be opened (review of PR #113, S1).
-    // catches: finishing the change only from the options sheet, or after onCreate returned.
+    //      the other, until the options happened to be opened (found in review of PR #113).
+    // catches: a startup step that leaves the change unfinished, or finishes it in other files
+    //      than cropping and export read. That onCreate calls the step is not tested here.
     cutShort(
         () ->
             profiles.confirm(
@@ -162,8 +163,9 @@ public class ProfileRecoveryAtStartInstrumentedTest {
   }
 
   /**
-   * Runs the step that the application's onCreate runs first, on the files of this test. The
-   * application itself is not created: its other startup work opens the real scan library.
+   * Runs the step with which the application's onCreate finishes a change of profile, on the files
+   * of this test. The application itself is not created: its other startup work opens the real
+   * scan library.
    */
   private Context startApp() {
     Context base = new AppContext(context, files);
