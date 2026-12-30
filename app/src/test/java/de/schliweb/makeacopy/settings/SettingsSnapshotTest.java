@@ -39,6 +39,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void captureReadsEveryTypeFromEveryFile() {
+    // why: a setting that is not read here is missing from the saved profile.
     main().edit().putBoolean("skip_ocr", true).putString("page_format", "A4").apply();
     source(SettingsCatalog.PREFS_CROP).edit().putFloat("aspect_custom_w", 1.5f).apply();
     locations().edit().putString("inbox_uri", "content://tree/x").apply();
@@ -53,11 +54,13 @@ public class SettingsSnapshotTest {
 
   @Test
   public void unsetPreferencesAreNotCaptured() {
+    // why: a profile must not pin what was never chosen, such as "same language as the system".
     assertTrue(SettingsSnapshot.capture(this::source).values().isEmpty());
   }
 
   @Test
   public void deviceSettingsAreNeverCaptured() {
+    // why: a switch of profile would change the app language or the accessibility mode.
     main()
         .edit()
         .putBoolean("accessibility_mode", true)
@@ -73,6 +76,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void everyProfileSettingRoundTripsThroughPreferences() {
+    // why: a setting that is lost on the way is back at its default after a switch.
     // Give every profile setting a value that differs from its default
     for (SettingsCatalog.Setting s : SettingsCatalog.profileSettings()) {
       SharedPreferences.Editor e = source(s.prefsFile()).edit();
@@ -95,6 +99,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void applyWritesDefaultsForMissingValuesAndRemovesUnsetOnes() {
+    // why: choices of the previous profile would stay in place after a switch.
     main().edit().putBoolean("skip_ocr", true).putString("ocr_language", "deu").apply();
 
     SettingsSnapshot.defaults().apply(this::source);
@@ -107,6 +112,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void applyLeavesDeviceSettingsAlone() {
+    // why: a switch must not reset the app language, accessibility mode or active profile.
     main()
         .edit()
         .putBoolean("accessibility_mode", true)
@@ -123,6 +129,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void captureTreatsAValueOfTheWrongTypeAsUnset() {
+    // why: a leftover of another type would crash the options when they are opened.
     main().edit().putString("skip_ocr", "yes").apply();
 
     assertTrue(SettingsSnapshot.capture(this::source).values().isEmpty());
@@ -130,6 +137,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void jsonRoundTrip() {
+    // why: profiles are stored as this JSON; what it loses is gone after the next switch.
     main().edit().putBoolean("skip_ocr", true).putString("page_format", "A4").apply();
     source(SettingsCatalog.PREFS_CROP).edit().putFloat("aspect_custom_h", 0.25f).apply();
     SettingsSnapshot captured = SettingsSnapshot.capture(this::source);
@@ -143,6 +151,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void jsonHasVersionAppAndSettings() {
+    // why: profiles stored in this format have to stay readable after an update.
     main().edit().putBoolean("skip_ocr", true).apply();
 
     String json = SettingsSnapshot.capture(this::source).toJson("4.7.0");
@@ -154,6 +163,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void importingAnOlderFileFillsMissingKeysFromTheDefaults() {
+    // why: after an update, an old profile would leave new settings as the last one had them.
     // A version 1 file written before most settings existed
     String old = "{\"version\":1,\"settings\":{\"export_options/skip_ocr\":true}}";
 
@@ -170,6 +180,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void importingIgnoresUnknownKeysAndValuesOfTheWrongType() {
+    // why: a file of another version must not change device settings or crash the app.
     String json =
         "{\"version\":2,\"app\":\"9.9\",\"settings\":{"
             + "\"export_options/no_such_setting\":true,"
@@ -201,6 +212,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void theInboxFolderIsPartOfAProfile() {
+    // why: after a switch, scans would go to the folder of the other profile.
     locations().edit().putString("inbox_uri", "content://tree/x").apply();
     SettingsSnapshot stored =
         SettingsSnapshot.fromJson(SettingsSnapshot.capture(this::source).toJson(null));
@@ -223,6 +235,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void anExportedFileNeverCarriesTheInboxFolder() {
+    // why: the folder can name a person or an account, and is of no use on another device.
     locations().edit().putString("inbox_uri", "content://tree/x").apply();
     main().edit().putBoolean("inbox_enabled", true).apply();
 
@@ -234,6 +247,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void importingIgnoresTheInboxFolder() {
+    // why: the app has no permission for the folder of another device, so scans could not be saved.
     String json =
         "{\"version\":1,\"settings\":{"
             + "\"export_locations/inbox_uri\":\"content://tree/other-device\","
@@ -249,6 +263,7 @@ public class SettingsSnapshotTest {
 
   @Test
   public void importingRejectsWhatIsNotASnapshot() {
+    // why: a damaged profile would otherwise be applied as if everything were at its default.
     assertThrows(IllegalArgumentException.class, () -> SettingsSnapshot.fromJson("not json"));
     assertThrows(IllegalArgumentException.class, () -> SettingsSnapshot.fromJson("[1,2]"));
     assertThrows(IllegalArgumentException.class, () -> SettingsSnapshot.fromJson("{\"version\":1}"));

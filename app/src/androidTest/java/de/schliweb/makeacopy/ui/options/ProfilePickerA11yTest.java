@@ -91,6 +91,7 @@ public class ProfilePickerA11yTest {
 
   @Test
   public void theRowSaysWhatATapDoes() throws Exception {
+    // why: a screen reader would only say "double-tap to activate", not what for.
     open(true);
 
     AccessibilityNodeInfoCompat node = nodeOf();
@@ -103,6 +104,7 @@ public class ProfilePickerA11yTest {
 
   @Test
   public void theNameIsReadOutWhenItChanges() throws Exception {
+    // why: who cannot see the row would not notice that another profile is shown.
     open(true);
 
     assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, value.getAccessibilityLiveRegion());
@@ -111,6 +113,7 @@ public class ProfilePickerA11yTest {
 
   @Test
   public void aChosenProfileIsNotAppliedYet() throws Exception {
+    // why: a screen reader has to say that the choice still needs Confirm.
     open(true);
 
     instrumentation.runOnMainSync(() -> picker.choose("p2"));
@@ -123,6 +126,7 @@ public class ProfilePickerA11yTest {
 
   @Test
   public void theReadOnlyRowIsOneItemWithoutAnAction() throws Exception {
+    // why: a screen reader would offer a tap that does nothing.
     open(false);
 
     AccessibilityNodeInfoCompat node = nodeOf();

@@ -472,6 +472,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void damagedFirstReplacementLeavesTheActiveProfileUndeleted() {
+    // why: the profile in use would be gone, with nothing readable to take its place.
     // catches: deleting the active row before validating the replacement.
     booksActive();
     disk.open(SettingsCatalog.PREFS_PROFILES).edit().putString("r.settings", "not-json").apply();

@@ -88,6 +88,7 @@ public class SettingsCatalogTest {
 
   @Test
   public void deviceSettingsAreTheOnesTiedToThisDevice() {
+    // why: a setting in the wrong scope changes with a switch of profile, or fails to.
     Set<String> device = new TreeSet<>();
     for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
       if (s.scope() == SettingsCatalog.Scope.DEVICE) device.add(s.prefsFile() + "/" + s.key());
@@ -111,6 +112,7 @@ public class SettingsCatalogTest {
 
   @Test
   public void theInboxFolderIsTheOnlyDeviceBoundSetting() {
+    // why: a device-bound setting is left out of backups, so a restore would lose it.
     Set<String> bound = new TreeSet<>();
     for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
       if (s.deviceBound()) bound.add(s.prefsFile() + "/" + s.key());
@@ -123,6 +125,7 @@ public class SettingsCatalogTest {
 
   @Test(expected = IllegalArgumentException.class)
   public void aDeviceSettingCannotBeDeviceBound() {
+    // why: no profile stores a device setting, so the mark would silently do nothing.
     new SettingsCatalog.Setting(
         SettingsCatalog.PREFS_MAIN,
         "x",
@@ -135,6 +138,7 @@ public class SettingsCatalogTest {
 
   @Test
   public void profileSettingsAreAllTheOthers() {
+    // why: a setting left out here is never saved with a profile.
     int device = 0;
     for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
       if (s.scope() == SettingsCatalog.Scope.DEVICE) device++;
