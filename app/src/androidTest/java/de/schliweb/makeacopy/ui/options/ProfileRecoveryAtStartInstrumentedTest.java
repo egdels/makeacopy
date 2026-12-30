@@ -14,12 +14,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import android.app.Application;
-import android.app.Instrumentation;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -40,8 +36,8 @@ import org.junit.runner.RunWith;
 
 /**
  * What cropping and export read after a change of profile was cut short and the app was started
- * again, without the options being opened. Runs the start of the real application class on
- * preference files of its own.
+ * again, without the options being opened. Runs the application's first startup step on preference
+ * files of its own.
  */
 @RunWith(AndroidJUnit4.class)
 public class ProfileRecoveryAtStartInstrumentedTest {
@@ -165,26 +161,20 @@ public class ProfileRecoveryAtStartInstrumentedTest {
         files.open(SettingsCatalog.PREFS_PROFILES).getString("activating", null));
   }
 
-  /** Creates the application as Android does, but on the files of this test. */
+  /**
+   * Runs the step that the application's onCreate runs first, on the files of this test. The
+   * application itself is not created: its other startup work opens the real scan library.
+   */
   private Context startApp() {
-    AppContext base = new AppContext(context, files);
+    Context base = new AppContext(context, files);
     InstrumentationRegistry.getInstrumentation()
-        .runOnMainSync(
-            () -> {
-              try {
-                base.app = Instrumentation.newApplication(MakeACopyApplication.class, base);
-              } catch (ReflectiveOperationException e) {
-                throw new LinkageError(e.getMessage(), e);
-              }
-              base.app.onCreate();
-            });
-    return base.app;
+        .runOnMainSync(() -> MakeACopyApplication.finishChangeOfProfile(base));
+    return base;
   }
 
-  /** Leads every preference file to the test and leaves the cleanup service alone. */
+  /** Leads every preference file to the test. */
   private static final class AppContext extends ContextWrapper {
     private final TestPreferences files;
-    private Application app;
 
     AppContext(Context context, TestPreferences files) {
       super(context);
@@ -198,12 +188,7 @@ public class ProfileRecoveryAtStartInstrumentedTest {
 
     @Override
     public Context getApplicationContext() {
-      return app;
-    }
-
-    @Override
-    public ComponentName startService(Intent service) {
-      return null;
+      return this;
     }
   }
 

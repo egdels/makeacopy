@@ -10,7 +10,9 @@
 package de.schliweb.makeacopy;
 
 import android.app.Application;
+import android.content.Context;
 import android.util.Log;
+import androidx.annotation.VisibleForTesting;
 import com.google.android.material.color.DynamicColors;
 import dagger.hilt.android.HiltAndroidApp;
 import de.schliweb.makeacopy.data.library.CollectionsRepository;
@@ -42,7 +44,7 @@ public class MakeACopyApplication extends Application {
     de.schliweb.makeacopy.utils.ui.AppLanguage.restoreEarly(this);
 
     // Before any screen reads the settings
-    finishChangeOfProfile();
+    finishChangeOfProfile(this);
 
     // Messages are shown inside the foreground activity, above its bottom bar
     de.schliweb.makeacopy.utils.ui.UIUtils.trackForegroundActivity(this);
@@ -63,9 +65,11 @@ public class MakeACopyApplication extends Application {
    * Finishes a change of settings profile that was cut short when the app was killed. Not moved to
    * another thread: the first screen must not see the settings of two profiles mixed.
    */
-  private void finishChangeOfProfile() {
+  @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+  public static void finishChangeOfProfile(Context context) {
     try {
-      new SettingsProfiles(file -> getSharedPreferences(file, MODE_PRIVATE)).finishActivation();
+      new SettingsProfiles(file -> context.getSharedPreferences(file, MODE_PRIVATE))
+          .finishActivation();
     } catch (RuntimeException e) {
       Log.e(TAG, "Error finishing a change of settings profile", e);
     }
