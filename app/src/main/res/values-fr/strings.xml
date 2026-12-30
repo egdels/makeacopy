@@ -105,7 +105,7 @@
     <string name="settings_profile_error_load">Impossible de charger les profils enregistrés</string>
     <string name="settings_profile_error_rename">Impossible de renommer le profil « %1$s »</string>
     <string name="settings_profile_error_delete">Impossible de supprimer le profil « %1$s »</string>
-    <string name="settings_profile_error_save_left">Impossible d’enregistrer les paramètres actuels dans « %1$s », le profil n’a donc pas été changé. Rien n’a été modifié.</string>
+    <string name="settings_profile_error_confirm">Impossible d’enregistrer les modifications des profils. Essayez de confirmer à nouveau.</string>
     <string name="settings_profile_damaged_title">Impossible de charger « %1$s »</string>
     <string name="settings_profile_damaged_message">Les paramètres enregistrés de ce profil sont endommagés, il ne peut donc pas être utilisé. Vos paramètres actuels sont inchangés. Vous pouvez supprimer le profil.</string>
     <string name="settings_profile_details">Détails</string>

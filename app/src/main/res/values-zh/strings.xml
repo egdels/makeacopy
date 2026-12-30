@@ -98,7 +98,7 @@
     <string name="settings_profile_error_load">无法加载已保存的配置文件</string>
     <string name="settings_profile_error_rename">无法重命名配置文件“%1$s”</string>
     <string name="settings_profile_error_delete">无法删除配置文件“%1$s”</string>
-    <string name="settings_profile_error_save_left">无法将当前设置保存到“%1$s”，因此未切换配置文件。未做任何更改。</string>
+    <string name="settings_profile_error_confirm">无法保存配置文件的更改。请再次确认。</string>
     <string name="settings_profile_damaged_title">无法加载“%1$s”</string>
     <string name="settings_profile_damaged_message">此配置文件保存的设置已损坏，无法使用。你当前的设置未更改。你可以删除此配置文件。</string>
     <string name="settings_profile_details">详细信息</string>

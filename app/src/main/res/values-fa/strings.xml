@@ -105,7 +105,7 @@
     <string name="settings_profile_error_load">بارگیری نمایه‌های ذخیره‌شده ممکن نشد</string>
     <string name="settings_profile_error_rename">تغییر نام نمایهٔ «%1$s» ممکن نشد</string>
     <string name="settings_profile_error_delete">حذف نمایهٔ «%1$s» ممکن نشد</string>
-    <string name="settings_profile_error_save_left">ذخیرهٔ تنظیمات فعلی در «%1$s» ممکن نشد، بنابراین نمایه عوض نشد. چیزی تغییر نکرد.</string>
+    <string name="settings_profile_error_confirm">ذخیرهٔ تغییرات نمایه‌ها ممکن نشد. دوباره تأیید کنید.</string>
     <string name="settings_profile_damaged_title">بارگیری «%1$s» ممکن نیست</string>
     <string name="settings_profile_damaged_message">تنظیمات ذخیره‌شدهٔ این نمایه آسیب دیده است، بنابراین قابل استفاده نیست. تنظیمات فعلی شما تغییری نکرده است. می‌توانید نمایه را حذف کنید.</string>
     <string name="settings_profile_details">جزئیات</string>

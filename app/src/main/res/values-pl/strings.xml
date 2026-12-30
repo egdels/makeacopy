@@ -103,7 +103,7 @@
     <string name="settings_profile_error_load">Nie udało się wczytać zapisanych profili</string>
     <string name="settings_profile_error_rename">Nie udało się zmienić nazwy profilu „%1$s”</string>
     <string name="settings_profile_error_delete">Nie udało się usunąć profilu „%1$s”</string>
-    <string name="settings_profile_error_save_left">Nie udało się zapisać bieżących ustawień w profilu „%1$s”, więc profil nie został przełączony. Nic nie zostało zmienione.</string>
+    <string name="settings_profile_error_confirm">Nie udało się zapisać zmian w profilach. Spróbuj zatwierdzić ponownie.</string>
     <string name="settings_profile_damaged_title">Nie można wczytać „%1$s”</string>
     <string name="settings_profile_damaged_message">Zapisane ustawienia tego profilu są uszkodzone, więc nie można go użyć. Twoje bieżące ustawienia się nie zmieniły. Możesz usunąć profil.</string>
     <string name="settings_profile_details">Szczegóły</string>

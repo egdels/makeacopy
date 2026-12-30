@@ -107,7 +107,7 @@
     <string name="settings_profile_error_load">No se pudieron cargar los perfiles guardados</string>
     <string name="settings_profile_error_rename">No se pudo cambiar el nombre del perfil «%1$s»</string>
     <string name="settings_profile_error_delete">No se pudo eliminar el perfil «%1$s»</string>
-    <string name="settings_profile_error_save_left">No se pudo guardar la configuración actual en «%1$s», así que no se cambió de perfil. No se modificó nada.</string>
+    <string name="settings_profile_error_confirm">No se pudieron guardar los cambios de los perfiles. Intenta confirmar de nuevo.</string>
     <string name="settings_profile_damaged_title">No se puede cargar «%1$s»</string>
     <string name="settings_profile_damaged_message">La configuración guardada de este perfil está dañada, así que no se puede usar. Tu configuración actual no ha cambiado. Puedes eliminar el perfil.</string>
     <string name="settings_profile_details">Detalles</string>

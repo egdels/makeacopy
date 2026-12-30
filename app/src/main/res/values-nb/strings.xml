@@ -103,7 +103,7 @@
     <string name="settings_profile_error_load">Kunne ikke laste inn de lagrede profilene</string>
     <string name="settings_profile_error_rename">Kunne ikke gi profilen «%1$s» nytt navn</string>
     <string name="settings_profile_error_delete">Kunne ikke slette profilen «%1$s»</string>
-    <string name="settings_profile_error_save_left">Kunne ikke lagre de gjeldende innstillingene i «%1$s», så profilen ble ikke byttet. Ingenting ble endret.</string>
+    <string name="settings_profile_error_confirm">Kunne ikke lagre endringene i profilene. Prøv å bekrefte på nytt.</string>
     <string name="settings_profile_damaged_title">Kan ikke laste inn «%1$s»</string>
     <string name="settings_profile_damaged_message">De lagrede innstillingene for denne profilen er skadet, så den kan ikke brukes. De gjeldende innstillingene dine er uendret. Du kan slette profilen.</string>
     <string name="settings_profile_details">Detaljer</string>

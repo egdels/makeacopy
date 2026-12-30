@@ -112,8 +112,7 @@
     <string name="settings_profile_error_load">Could not load the saved profiles</string>
     <string name="settings_profile_error_rename">Could not rename the profile \u201c%1$s\u201d</string>
     <string name="settings_profile_error_delete">Could not delete the profile \u201c%1$s\u201d</string>
-    <string name="settings_profile_error_confirm" tools:ignore="MissingTranslation">Could not save profile changes. Try confirming again.</string>
-    <string name="settings_profile_error_save_left">Could not save the current settings to \u201c%1$s\u201d, so the profile was not switched. Nothing was changed.</string>
+    <string name="settings_profile_error_confirm">Could not save profile changes. Try confirming again.</string>
     <string name="settings_profile_damaged_title">Can\u2019t load \u201c%1$s\u201d</string>
     <string name="settings_profile_damaged_message">This profile\u2019s saved settings are damaged, so it can\u2019t be used. Your current settings are unchanged. You can delete the profile.</string>
     <string name="settings_profile_details">Details</string>

@@ -106,7 +106,7 @@
     <string name="settings_profile_error_load">Uložené profily sa nepodarilo načítať</string>
     <string name="settings_profile_error_rename">Profil „%1$s“ sa nepodarilo premenovať</string>
     <string name="settings_profile_error_delete">Profil „%1$s“ sa nepodarilo odstrániť</string>
-    <string name="settings_profile_error_save_left">Aktuálne nastavenia sa nepodarilo uložiť do „%1$s“, preto sa profil neprepol. Nič sa nezmenilo.</string>
+    <string name="settings_profile_error_confirm">Zmeny profilov sa nepodarilo uložiť. Skúste ich potvrdiť znova.</string>
     <string name="settings_profile_damaged_title">„%1$s“ sa nedá načítať</string>
     <string name="settings_profile_damaged_message">Uložené nastavenia tohto profilu sú poškodené, preto ho nemožno použiť. Vaše aktuálne nastavenia sa nezmenili. Profil môžete odstrániť.</string>
     <string name="settings_profile_details">Podrobnosti</string>

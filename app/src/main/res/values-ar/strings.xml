@@ -102,7 +102,7 @@
     <string name="settings_profile_error_load">تعذّر تحميل ملفات التعريف المحفوظة</string>
     <string name="settings_profile_error_rename">تعذّرت إعادة تسمية ملف التعريف «%1$s»</string>
     <string name="settings_profile_error_delete">تعذّر حذف ملف التعريف «%1$s»</string>
-    <string name="settings_profile_error_save_left">تعذّر حفظ الإعدادات الحالية في «%1$s»، لذلك لم يتم تبديل ملف التعريف. لم يتغير شيء.</string>
+    <string name="settings_profile_error_confirm">تعذّر حفظ التغييرات على ملفات التعريف. حاول التأكيد مرة أخرى.</string>
     <string name="settings_profile_damaged_title">تعذّر تحميل «%1$s»</string>
     <string name="settings_profile_damaged_message">الإعدادات المحفوظة لملف التعريف هذا تالفة، لذلك لا يمكن استخدامه. إعداداتك الحالية لم تتغير. يمكنك حذف ملف التعريف.</string>
     <string name="settings_profile_details">التفاصيل</string>

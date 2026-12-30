@@ -99,7 +99,7 @@
     <string name="settings_profile_error_load">Δεν ήταν δυνατή η φόρτωση των αποθηκευμένων προφίλ</string>
     <string name="settings_profile_error_rename">Δεν ήταν δυνατή η μετονομασία του προφίλ «%1$s»</string>
     <string name="settings_profile_error_delete">Δεν ήταν δυνατή η διαγραφή του προφίλ «%1$s»</string>
-    <string name="settings_profile_error_save_left">Δεν ήταν δυνατή η αποθήκευση των τρεχουσών ρυθμίσεων στο «%1$s», γι’ αυτό το προφίλ δεν άλλαξε. Δεν έγινε καμία αλλαγή.</string>
+    <string name="settings_profile_error_confirm">Δεν ήταν δυνατή η αποθήκευση των αλλαγών στα προφίλ. Δοκιμάστε να επιβεβαιώσετε ξανά.</string>
     <string name="settings_profile_damaged_title">Δεν είναι δυνατή η φόρτωση του «%1$s»</string>
     <string name="settings_profile_damaged_message">Οι αποθηκευμένες ρυθμίσεις αυτού του προφίλ έχουν καταστραφεί, γι’ αυτό δεν μπορεί να χρησιμοποιηθεί. Οι τρέχουσες ρυθμίσεις σας δεν άλλαξαν. Μπορείτε να διαγράψετε το προφίλ.</string>
     <string name="settings_profile_details">Λεπτομέρειες</string>

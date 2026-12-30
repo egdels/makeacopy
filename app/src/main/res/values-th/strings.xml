@@ -97,11 +97,11 @@
     <string name="settings_profile_name_required">ป้อนชื่อ</string>
     <string name="settings_profile_name_taken">มีโปรไฟล์ชื่อนี้อยู่แล้ว</string>
     <string name="settings_profile_delete_title">ลบโปรไฟล์ไหม</string>
-    <string name="settings_profile_delete_message">“%1$s”</string>
+    <string name="settings_profile_delete_message">โปรไฟล์ “%1$s” จะถูกลบ</string>
     <string name="settings_profile_error_load">โหลดโปรไฟล์ที่บันทึกไว้ไม่ได้</string>
     <string name="settings_profile_error_rename">เปลี่ยนชื่อโปรไฟล์ “%1$s” ไม่ได้</string>
     <string name="settings_profile_error_delete">ลบโปรไฟล์ “%1$s” ไม่ได้</string>
-    <string name="settings_profile_error_save_left">บันทึกการตั้งค่าปัจจุบันลงใน “%1$s” ไม่ได้ จึงไม่ได้สลับโปรไฟล์ ไม่มีสิ่งใดเปลี่ยนแปลง</string>
+    <string name="settings_profile_error_confirm">บันทึกการเปลี่ยนแปลงโปรไฟล์ไม่ได้ ลองยืนยันอีกครั้ง</string>
     <string name="settings_profile_damaged_title">โหลด “%1$s” ไม่ได้</string>
     <string name="settings_profile_damaged_message">การตั้งค่าที่บันทึกไว้ของโปรไฟล์นี้เสียหาย จึงใช้งานไม่ได้ การตั้งค่าปัจจุบันของคุณไม่เปลี่ยนแปลง คุณลบโปรไฟล์นี้ได้</string>
     <string name="settings_profile_details">รายละเอียด</string>
