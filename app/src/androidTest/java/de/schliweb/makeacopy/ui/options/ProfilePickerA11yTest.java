@@ -26,8 +26,10 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import de.schliweb.makeacopy.HiltTestActivity;
 import de.schliweb.makeacopy.R;
 import de.schliweb.makeacopy.settings.MapSharedPreferences;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
@@ -53,6 +55,7 @@ public class ProfilePickerA11yTest {
   private final Map<String, MapSharedPreferences> files = new ConcurrentHashMap<>();
   private ExecutorService io;
   private Context ctx;
+  private ActivityScenario<HiltTestActivity> scenario;
 
   private LinearLayout row;
   private TextView value;
@@ -82,10 +85,14 @@ public class ProfilePickerA11yTest {
         .edit()
         .putString(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, "p1")
         .apply();
+    HiltTestActivity.preferences = name -> ctx.getSharedPreferences(name, Context.MODE_PRIVATE);
+    scenario = ActivityScenario.launch(HiltTestActivity.class);
   }
 
   @After
   public void tearDown() {
+    scenario.close();
+    HiltTestActivity.preferences = null;
     io.shutdownNow();
   }
 
@@ -96,6 +103,7 @@ public class ProfilePickerA11yTest {
 
     AccessibilityNodeInfoCompat node = nodeOf();
     AccessibilityActionCompat click = action(node, AccessibilityNodeInfoCompat.ACTION_CLICK);
+    assertTrue(node.isClickable());
     assertNotNull("no click action", click);
     assertEquals(ctx.getString(R.string.settings_profile_change), String.valueOf(click.getLabel()));
     assertTrue(node.isScreenReaderFocusable());
@@ -135,10 +143,13 @@ public class ProfilePickerA11yTest {
     assertNull(action(node, AccessibilityNodeInfoCompat.ACTION_CLICK));
   }
 
-  /** Builds the row as the options dialog does and waits until the profiles are loaded. */
+  /**
+   * Builds the row as the options dialog does and waits until the profiles are loaded. The row is
+   * put on the screen: the node of a view that is not in a window says nothing about a tap.
+   */
   private void open(boolean switchable) throws Exception {
-    instrumentation.runOnMainSync(
-        () -> {
+    scenario.onActivity(
+        activity -> {
           row = new LinearLayout(ctx);
           value = new TextView(ctx);
           row.addView(value);
@@ -152,6 +163,7 @@ public class ProfilePickerA11yTest {
                   io,
                   "test",
                   new Host());
+          activity.setContentView(row);
         });
     io.submit(() -> {}).get();
     instrumentation.waitForIdleSync();
