@@ -17,6 +17,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.content.SharedPreferences;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,8 @@ public class SettingsProfilesTest {
   private static final SettingsSnapshot BOOKS = settings(false, "A4", BOOKS_FOLDER);
   private static final SettingsSnapshot RECEIPTS = settings(true, "FREE", RECEIPTS_FOLDER);
 
+  private static final SettingsSnapshot TRIPS = settings(true, "A5", "content://tree/trips");
+
   private void create(String id, String name, SettingsSnapshot snapshot) {
     profiles.confirm(
         new SettingsProfiles.Edits(null, Map.of(id, snapshot), Map.of(id, name)), Map.of(), "4.12");
@@ -54,6 +57,10 @@ public class SettingsProfilesTest {
 
   private SharedPreferences main() {
     return disk.open(SettingsCatalog.PREFS_MAIN);
+  }
+
+  private String aspect() {
+    return disk.open(SettingsCatalog.PREFS_CROP).getString("aspect", null);
   }
 
   private String activeId() {
@@ -75,6 +82,13 @@ public class SettingsProfilesTest {
     BOOKS.apply(disk::open);
     main().edit().putString(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, "b").apply();
     disk.flush();
+  }
+
+  /** A new process, as far as {@code MakeACopyApplication} takes the profiles. */
+  private boolean startAgain() {
+    disk.restart();
+    profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+    return profiles.finishActivation();
   }
 
   private SettingsProfiles.Edits switchToReceipts(SettingsSnapshot left) {
@@ -259,9 +273,7 @@ public class SettingsProfilesTest {
       } catch (TestDisk.Killed expected) {
         // The process is gone; only what reached the disk is left
       }
-      disk.restart();
-      profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
-      profiles.ensureActive("Default", null);
+      startAgain();
 
       String at = "killed at write " + kill;
       assertEquals(at, "b".equals(activeId()) ? edited : RECEIPTS, live());
@@ -293,9 +305,7 @@ public class SettingsProfilesTest {
       } catch (TestDisk.Killed expected) {
         // The process is gone; only what reached the disk is left
       }
-      disk.restart();
-      profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
-      profiles.ensureActive("Default", null);
+      startAgain();
 
       String at = "killed at write " + kill;
       assertNotNull(at, profiles.get(activeId()));
@@ -309,6 +319,95 @@ public class SettingsProfilesTest {
         outcomes.toString(),
         List.of("b[Books, Receipts]", "finished", "r[Books, Receipts]", "r[Receipts]"),
         List.copyOf(outcomes.keySet()));
+  }
+
+  @Test
+  public void beingKilledDuringSaveAsNeverMixesTwoProfiles() {
+    // why: the profile that becomes active is stored by the same change, so its row and the note
+    //      have to reach the disk together.
+    // catches: a note without a row, or a new row whose settings are never applied.
+    Map<String, Integer> outcomes = new TreeMap<>();
+    for (int kill = 0; !outcomes.containsKey("finished"); kill++) {
+      disk.clear();
+      profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+      booksActive();
+      disk.killAtWrite(kill);
+      boolean finished = false;
+      try {
+        profiles.confirm(
+            new SettingsProfiles.Edits(
+                "t", Map.of("b", BOOKS, "t", TRIPS), Map.of("t", "Trips")),
+            TRIPS.settings(),
+            null);
+        finished = true;
+      } catch (TestDisk.Killed expected) {
+        // The process is gone; only what reached the disk is left
+      }
+      startAgain();
+
+      String at = "killed at write " + kill;
+      assertEquals(at, "b".equals(activeId()) ? BOOKS : TRIPS, live());
+      assertEquals(at, BOOKS, profiles.get("b").snapshot());
+      outcomes.merge(finished ? "finished" : activeId() + names(), 1, Integer::sum);
+    }
+    assertEquals(
+        outcomes.toString(),
+        List.of("b[Books, Receipts]", "finished", "t[Books, Receipts, Trips]"),
+        List.copyOf(outcomes.keySet()));
+  }
+
+  @Test
+  public void aStartThatCannotWriteLeavesTheChangeToTheOptions() {
+    // why: the disk may be full at the start; the options sheet is then the second chance.
+    // catches: removing the note although its change was not finished, or an ensureActive() that
+    //      relies on the start.
+    booksActive();
+    disk.killAtWrite(8); // before the last file, with the crop format and the folder on disk
+    assertThrows(
+        TestDisk.Killed.class,
+        () -> profiles.confirm(switchToReceipts(BOOKS), RECEIPTS.settings(), null));
+    disk.restart();
+    profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+    assertEquals("the kill came at another write", "FREE", aspect());
+    assertEquals("the kill came at another write", "b", activeId());
+
+    disk.failCommit(0);
+    assertThrows(IllegalStateException.class, profiles::finishActivation);
+    assertEquals("b", activeId());
+
+    assertTrue(profiles.ensureActive("Default", null));
+    assertEquals("r", activeId());
+    assertEquals(RECEIPTS, live());
+    assertEquals(BOOKS, profiles.get("b").snapshot());
+  }
+
+  @Test
+  public void aStartWithNothingToFinishOnlyLooksForTheNote() {
+    // why: this runs on the main thread at every start, for people who never made a profile too.
+    // catches: opening every settings file, or making the first profile, while the app starts.
+    main().edit().putBoolean("skip_ocr", true).apply();
+    disk.flush();
+    disk.restart();
+    List<String> opened = new ArrayList<>();
+    profiles =
+        new SettingsProfiles(
+            file -> {
+              opened.add(file);
+              return disk.open(file);
+            });
+
+    assertFalse(profiles.finishActivation());
+    assertEquals(List.of(SettingsCatalog.PREFS_PROFILES), opened);
+    assertEquals(Map.of(), disk.memory());
+    assertEquals(List.of(), names());
+
+    // Once there is a note, the same start does open the settings
+    booksActive();
+    disk.open(SettingsCatalog.PREFS_PROFILES).edit().putString("activating", "r").apply();
+    opened.clear();
+    assertTrue(profiles.finishActivation());
+    assertTrue(opened.toString(), opened.contains(SettingsCatalog.PREFS_CROP));
+    assertEquals(RECEIPTS, live());
   }
 
   @Test

@@ -25,7 +25,7 @@ import java.util.function.LongSupplier;
 
 /**
  * The saved settings profiles and the operations on them. Waits for the disk, so call it off the
- * main thread.
+ * main thread; only {@link #finishActivation} is made for the start of the app.
  *
  * <p>Profiles live in {@link SettingsCatalog#PREFS_PROFILES}, which is backed up together with the
  * settings and the id of the active profile. Device-bound values (a folder permission) are kept
@@ -43,9 +43,11 @@ import java.util.function.LongSupplier;
  *   <li>the note is removed.
  * </ol>
  *
- * <p>If the app is killed after step 2 or 3, {@link #ensureActive} finds the note and finishes the
- * change from the stored profile. Without it, the live settings could be a mix of two profiles that
- * the next switch would save into the one being left.
+ * <p>If the app is killed after step 2 or 3, {@link #finishActivation} finds the note when the app
+ * is started again, before anything reads the settings, and finishes the change from the stored
+ * profile. Without it, the live settings could be a mix of two profiles, to be used by the next
+ * scan and saved by the next switch into the profile being left. If the disk refuses the writes at
+ * the start, the note stays and {@link #ensureActive} tries again.
  */
 public final class SettingsProfiles {
 
@@ -139,6 +141,28 @@ public final class SettingsProfiles {
         locations().getString(id, null),
         profiles().getLong(id + CREATED, 0),
         profiles().getLong(id + UPDATED, 0));
+  }
+
+  /**
+   * Finishes a change of profile that was cut short, if there is one. Called on the main thread
+   * while the app starts, so without a pending change it only reads the note: it opens no other
+   * file and writes nothing.
+   *
+   * @return whether the live settings changed
+   * @throws IllegalStateException if the disk write fails; nothing is changed then
+   */
+  public boolean finishActivation() {
+    synchronized (LOCK) {
+      String target = profiles().getString(ACTIVATING, null);
+      if (target == null) return false;
+      SettingsProfile profile = get(target);
+      SettingsSnapshot snapshot = profile != null ? readable(profile) : null;
+      // The active id is written last: if it names the profile already, its settings are in place
+      boolean apply = snapshot != null && !target.equals(activeId(main()));
+      if (apply) commitLive(new PreferenceCommits(), snapshot.settings(), target);
+      forgetActivation();
+      return apply;
+    }
   }
 
   /**
@@ -298,19 +322,6 @@ public final class SettingsProfiles {
     if (target != null) main.put(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, target);
     files.forEach((file, changes) -> commits.commit(prefs.apply(file), changes));
     commits.commit(main(), main);
-  }
-
-  /** Applies the profile named by a note that was left behind. Returns whether it did. */
-  private boolean finishActivation() {
-    String target = profiles().getString(ACTIVATING, null);
-    if (target == null) return false;
-    SettingsProfile profile = get(target);
-    SettingsSnapshot snapshot = profile != null ? readable(profile) : null;
-    // The active id is written last: if it names the profile already, its settings are in place
-    boolean apply = snapshot != null && !target.equals(activeId(main()));
-    if (apply) commitLive(new PreferenceCommits(), snapshot.settings(), target);
-    forgetActivation();
-    return apply;
   }
 
   /** Step 5. A note that outlives its change is harmless, so nothing waits for this write. */

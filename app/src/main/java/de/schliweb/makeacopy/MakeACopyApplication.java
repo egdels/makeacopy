@@ -15,6 +15,7 @@ import com.google.android.material.color.DynamicColors;
 import dagger.hilt.android.HiltAndroidApp;
 import de.schliweb.makeacopy.data.library.CollectionsRepository;
 import de.schliweb.makeacopy.services.CacheCleanupService;
+import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.utils.image.BitmapUtils;
 import de.schliweb.makeacopy.utils.infra.FeatureFlags;
 import de.schliweb.makeacopy.utils.ocr.PaddleEngineProvider;
@@ -40,6 +41,9 @@ public class MakeACopyApplication extends Application {
     // In-app language must be known before anything resolves strings off the UI (Android <= 12)
     de.schliweb.makeacopy.utils.ui.AppLanguage.restoreEarly(this);
 
+    // Before any screen reads the settings
+    finishChangeOfProfile();
+
     // Messages are shown inside the foreground activity, above its bottom bar
     de.schliweb.makeacopy.utils.ui.UIUtils.trackForegroundActivity(this);
 
@@ -53,6 +57,18 @@ public class MakeACopyApplication extends Application {
     initializeDefaultCompletedScansCollection();
 
     Log.i(TAG, "MakeACopy Application initialized successfully");
+  }
+
+  /**
+   * Finishes a change of settings profile that was cut short when the app was killed. Not moved to
+   * another thread: the first screen must not see the settings of two profiles mixed.
+   */
+  private void finishChangeOfProfile() {
+    try {
+      new SettingsProfiles(file -> getSharedPreferences(file, MODE_PRIVATE)).finishActivation();
+    } catch (RuntimeException e) {
+      Log.e(TAG, "Error finishing a change of settings profile", e);
+    }
   }
 
   /** Initialize and start the Cache Cleanup Service */
