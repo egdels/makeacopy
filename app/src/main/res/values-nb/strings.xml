@@ -92,6 +92,9 @@
     <string name="settings_profile_rename">Gi nytt navn…</string>
     <string name="settings_profile_duplicate">Dupliser…</string>
     <string name="settings_profile_delete">Slett…</string>
+    <string name="settings_profile_save_as_title">Lagre som profil</string>
+    <string name="settings_profile_rename_title">Gi nytt navn</string>
+    <string name="settings_profile_duplicate_title">Dupliser</string>
     <string name="settings_profile_name_hint">Profilnavn</string>
     <string name="settings_profile_name_required">Skriv inn et navn</string>
     <string name="settings_profile_copy_name">%1$s (kopi)</string>

@@ -187,5 +187,12 @@ public class ProfilePickerA11yTest {
 
     @Override
     public void deleteProfile(SettingsProfile profile) {}
+
+    @Override
+    public void askName(
+        ProfileNameDialogFragment.Purpose purpose, String profileId, String initial) {}
+
+    @Override
+    public void offerDelete(ProfileDeleteDialogFragment.Offer offer) {}
   }
 }

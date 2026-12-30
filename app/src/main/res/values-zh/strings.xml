@@ -87,6 +87,9 @@
     <string name="settings_profile_rename">重命名…</string>
     <string name="settings_profile_duplicate">创建副本…</string>
     <string name="settings_profile_delete">删除…</string>
+    <string name="settings_profile_save_as_title">另存为配置文件</string>
+    <string name="settings_profile_rename_title">重命名</string>
+    <string name="settings_profile_duplicate_title">创建副本</string>
     <string name="settings_profile_name_hint">配置文件名称</string>
     <string name="settings_profile_name_required">请输入名称</string>
     <string name="settings_profile_copy_name">%1$s 副本</string>

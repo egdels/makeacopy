@@ -94,6 +94,9 @@
     <string name="settings_profile_rename">تغییر نام…</string>
     <string name="settings_profile_duplicate">تکثیر…</string>
     <string name="settings_profile_delete">حذف…</string>
+    <string name="settings_profile_save_as_title">ذخیره به‌عنوان نمایه</string>
+    <string name="settings_profile_rename_title">تغییر نام</string>
+    <string name="settings_profile_duplicate_title">تکثیر</string>
     <string name="settings_profile_name_hint">نام نمایه</string>
     <string name="settings_profile_name_required">یک نام وارد کنید</string>
     <string name="settings_profile_copy_name">رونوشت %1$s</string>

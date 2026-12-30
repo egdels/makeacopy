@@ -551,6 +551,25 @@ public class OptionsDialogFragment extends DialogFragment {
     confirm = new ViewModelProvider(this).get(OptionsConfirmViewModel.class);
     confirm.result().observe(this, this::onConfirmResult);
     confirm.deletion.observe(this, this::onDeleteResult);
+    getChildFragmentManager()
+        .setFragmentResultListener(
+            ProfileNameDialogFragment.REQUEST_KEY,
+            this,
+            (request, result) -> {
+              if (profilePicker != null) {
+                profilePicker.onNamed(ProfileNameDialogFragment.Answer.from(result));
+              }
+            });
+    getChildFragmentManager()
+        .setFragmentResultListener(
+            ProfileDeleteDialogFragment.REQUEST_KEY,
+            this,
+            (request, result) -> {
+              if (profilePicker != null) {
+                profilePicker.onDelete(
+                    result.getString(ProfileDeleteDialogFragment.RESULT_PROFILE_ID));
+              }
+            });
     inboxFolderLauncher =
         registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(),
@@ -679,6 +698,20 @@ public class OptionsDialogFragment extends DialogFragment {
               public void deleteProfile(SettingsProfile profile) {
                 setSaving(true);
                 confirm.delete(profile, SettingsProfiles.of(ctx));
+              }
+
+              @Override
+              public void askName(
+                  ProfileNameDialogFragment.Purpose purpose,
+                  @Nullable String profileId,
+                  String initial) {
+                ProfileNameDialogFragment.show(
+                    getChildFragmentManager(), purpose, profileId, initial);
+              }
+
+              @Override
+              public void offerDelete(ProfileDeleteDialogFragment.Offer offer) {
+                ProfileDeleteDialogFragment.show(getChildFragmentManager(), offer);
               }
             },
             confirm.profiles);

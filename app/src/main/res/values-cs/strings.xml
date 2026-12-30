@@ -94,6 +94,9 @@
     <string name="settings_profile_rename">Přejmenovat…</string>
     <string name="settings_profile_duplicate">Duplikovat…</string>
     <string name="settings_profile_delete">Smazat…</string>
+    <string name="settings_profile_save_as_title">Uložit jako profil</string>
+    <string name="settings_profile_rename_title">Přejmenovat</string>
+    <string name="settings_profile_duplicate_title">Duplikovat</string>
     <string name="settings_profile_name_hint">Název profilu</string>
     <string name="settings_profile_name_required">Zadejte název</string>
     <string name="settings_profile_copy_name">%1$s (kopie)</string>

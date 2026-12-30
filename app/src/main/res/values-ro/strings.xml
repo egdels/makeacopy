@@ -93,6 +93,9 @@
     <string name="settings_profile_rename">Redenumește…</string>
     <string name="settings_profile_duplicate">Duplică…</string>
     <string name="settings_profile_delete">Șterge…</string>
+    <string name="settings_profile_save_as_title">Salvează ca profil</string>
+    <string name="settings_profile_rename_title">Redenumește</string>
+    <string name="settings_profile_duplicate_title">Duplică</string>
     <string name="settings_profile_name_hint">Numele profilului</string>
     <string name="settings_profile_name_required">Introdu un nume</string>
     <string name="settings_profile_copy_name">%1$s (copie)</string>

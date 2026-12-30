@@ -91,6 +91,9 @@
     <string name="settings_profile_rename">إعادة التسمية…</string>
     <string name="settings_profile_duplicate">تكرار…</string>
     <string name="settings_profile_delete">حذف…</string>
+    <string name="settings_profile_save_as_title">حفظ كملف تعريف</string>
+    <string name="settings_profile_rename_title">إعادة التسمية</string>
+    <string name="settings_profile_duplicate_title">تكرار</string>
     <string name="settings_profile_name_hint">اسم ملف التعريف</string>
     <string name="settings_profile_name_required">أدخل اسمًا</string>
     <string name="settings_profile_copy_name">نسخة من %1$s</string>

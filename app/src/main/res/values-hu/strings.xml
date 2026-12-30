@@ -92,6 +92,9 @@
     <string name="settings_profile_rename">Átnevezés…</string>
     <string name="settings_profile_duplicate">Másolat készítése…</string>
     <string name="settings_profile_delete">Törlés…</string>
+    <string name="settings_profile_save_as_title">Mentés profilként</string>
+    <string name="settings_profile_rename_title">Átnevezés</string>
+    <string name="settings_profile_duplicate_title">Másolat készítése</string>
     <string name="settings_profile_name_hint">Profilnév</string>
     <string name="settings_profile_name_required">Adjon meg egy nevet</string>
     <string name="settings_profile_copy_name">%1$s (másolat)</string>

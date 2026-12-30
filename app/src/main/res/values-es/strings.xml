@@ -96,6 +96,9 @@
     <string name="settings_profile_rename">Cambiar nombre…</string>
     <string name="settings_profile_duplicate">Duplicar…</string>
     <string name="settings_profile_delete">Eliminar…</string>
+    <string name="settings_profile_save_as_title">Guardar como perfil</string>
+    <string name="settings_profile_rename_title">Cambiar nombre</string>
+    <string name="settings_profile_duplicate_title">Duplicar</string>
     <string name="settings_profile_name_hint">Nombre del perfil</string>
     <string name="settings_profile_name_required">Introduce un nombre</string>
     <string name="settings_profile_copy_name">%1$s (copia)</string>

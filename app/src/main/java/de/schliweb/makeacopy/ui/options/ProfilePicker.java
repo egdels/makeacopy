@@ -13,29 +13,23 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.util.Log;
 import android.view.Menu;
 import android.view.View;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.core.view.AccessibilityDelegateCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import de.schliweb.makeacopy.R;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
 import de.schliweb.makeacopy.settings.SettingsProfile;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
-import de.schliweb.makeacopy.utils.ui.DialogUtils;
 import de.schliweb.makeacopy.utils.ui.UIUtils;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -79,8 +73,15 @@ final class ProfilePicker {
     /** Whether the controls were changed since they were last filled. */
     boolean edited();
 
-    /** Starts the retained delete operation after the user confirms it. */
+    /** Starts the retained delete operation of a stored profile. */
     void deleteProfile(SettingsProfile profile);
+
+    /** Asks for a name; the answer comes back through {@link #onNamed}. */
+    void askName(
+        ProfileNameDialogFragment.Purpose purpose, @Nullable String profileId, String initial);
+
+    /** Asks whether to delete a profile; a yes comes back through {@link #onDelete}. */
+    void offerDelete(ProfileDeleteDialogFragment.Offer offer);
   }
 
   private static final int GROUP_PROFILES = 1;
@@ -206,32 +207,47 @@ final class ProfilePicker {
   // ---- the row ----
 
   private void reload() {
+    load(
+        () -> {
+          boolean changed =
+              profiles.ensureActive(ctx.getString(R.string.settings_profile_default), appVersion);
+          if (changed) main.post(this::onLiveSettingsChanged);
+        },
+        R.string.settings_profile_error_load,
+        null);
+  }
+
+  /**
+   * Runs {@code change} and then shows the stored profiles, whether it failed or not. Both are one
+   * task: the dialog may be closed meanwhile, and its executor then takes no further one.
+   */
+  private void load(Runnable change, int errorMessage, @Nullable String name) {
+    if (destroyed) return;
     io.execute(
         () -> {
-          List<SettingsProfile> all;
-          boolean changed;
           try {
-            changed =
-                profiles.ensureActive(ctx.getString(R.string.settings_profile_default), appVersion);
-            all = profiles.list();
+            change.run();
           } catch (RuntimeException e) {
-            main.post(() -> fail(R.string.settings_profile_error_load, null, e));
-            return;
+            main.post(() -> fail(errorMessage, name, e));
           }
-          main.post(
-              () -> {
-                if (destroyed) return;
-                draft.stored = all;
-                if (changed) {
-                  draft.opened = SettingsSnapshot.capture(this::prefs);
-                  if (draft.pendingId == null) host.showSaved();
-                }
-                refresh();
-                // From now on a screen reader reads out the name when it changes; set only after
-                // the first fill, which would otherwise be announced as the dialog opens
-                value.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-              });
+          List<SettingsProfile> all = profiles.list();
+          main.post(() -> onLoaded(all));
         });
+  }
+
+  private void onLiveSettingsChanged() {
+    if (destroyed) return;
+    draft.opened = SettingsSnapshot.capture(this::prefs);
+    if (draft.pendingId == null) host.showSaved();
+  }
+
+  private void onLoaded(List<SettingsProfile> all) {
+    if (destroyed) return;
+    draft.stored = all;
+    refresh();
+    // From now on a screen reader reads out the name when it changes; set only after the first
+    // fill, which would otherwise be announced as the dialog opens
+    value.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
   }
 
   /** The profile whose values the controls were loaded from, if any. */
@@ -357,14 +373,23 @@ final class ProfilePicker {
   }
 
   private void saveAs() {
-    askName(R.string.settings_profile_save_as, "", this::createFromDialog);
+    host.askName(ProfileNameDialogFragment.Purpose.SAVE_AS, null, "");
   }
 
   private void duplicate(Entry source) {
-    askName(
-        R.string.settings_profile_duplicate,
-        ctx.getString(R.string.settings_profile_copy_name, source.name()),
-        this::createFromDialog);
+    host.askName(
+        ProfileNameDialogFragment.Purpose.DUPLICATE,
+        null,
+        ctx.getString(R.string.settings_profile_copy_name, source.name()));
+  }
+
+  private void rename(Entry profile) {
+    host.askName(ProfileNameDialogFragment.Purpose.RENAME, profile.id(), profile.name());
+  }
+
+  void onNamed(ProfileNameDialogFragment.Answer answer) {
+    if (answer.profileId() != null) renameTo(answer.profileId(), answer.name());
+    else createFromDialog(answer.name());
   }
 
   /** Makes a new profile of what the dialog shows, to be stored and activated on Confirm. */
@@ -390,44 +415,26 @@ final class ProfilePicker {
     }
   }
 
-  private void rename(Entry profile) {
-    askName(R.string.settings_profile_rename, profile.name(), name -> renameTo(profile, name));
-  }
-
-  private void renameTo(Entry profile, String name) {
-    if (draft.created.replace(profile.id(), name) != null) {
-      refresh();
-      return;
-    }
-    io.execute(
-        () -> {
-          try {
-            profiles.rename(profile.id(), name);
-          } catch (RuntimeException e) {
-            main.post(() -> fail(R.string.settings_profile_error_rename, profile.name(), e));
-          }
-          reload();
-        });
+  private void renameTo(String id, String name) {
+    if (draft.created.replace(id, name) != null) refresh();
+    else load(() -> profiles.rename(id, name), R.string.settings_profile_error_rename, name);
   }
 
   private void delete(Entry profile) {
-    AlertDialog dialog =
-        new MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.settings_profile_delete_title)
-            .setMessage(
-                withDiscardWarning(
-                    profile,
-                    ctx.getString(R.string.settings_profile_delete_message, profile.name())))
-            .setPositiveButton(R.string.delete, (d, w) -> deleteNow(profile.id()))
-            .setNegativeButton(R.string.cancel, null)
-            .create();
-    showWithContrast(dialog);
+    host.offerDelete(
+        new ProfileDeleteDialogFragment.Offer(
+            profile.id(),
+            ctx.getString(R.string.settings_profile_delete_title),
+            withDiscardWarning(
+                profile, ctx.getString(R.string.settings_profile_delete_message, profile.name())),
+            null,
+            canDelete(profile.id())));
   }
 
-  private void deleteNow(String id) {
+  void onDelete(String id) {
     SettingsProfile stored = findStored(id);
     if (stored != null) host.deleteProfile(stored);
-    else deleted(id);
+    else if (draft.created.containsKey(id)) deleted(id);
   }
 
   private String withDiscardWarning(Entry profile, String message) {
@@ -461,27 +468,13 @@ final class ProfilePicker {
    * the dialog offers to delete it, and "Details" shows why it was rejected.
    */
   private void showDamaged(Entry profile, Exception error) {
-    String summary =
-        withDiscardWarning(profile, ctx.getString(R.string.settings_profile_damaged_message));
-    AlertDialog dialog =
-        new MaterialAlertDialogBuilder(ctx)
-            .setTitle(ctx.getString(R.string.settings_profile_damaged_title, profile.name()))
-            .setMessage(summary)
-            .setPositiveButton(R.string.delete, (d, w) -> deleteNow(profile.id()))
-            .setNeutralButton(R.string.settings_profile_details, null)
-            .setNegativeButton(R.string.cancel, null)
-            .create();
-    showWithContrast(dialog);
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(canDelete(profile.id()));
-    // Set after show(): the default handler would dismiss instead of revealing the details
-    View details = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-    details.setOnClickListener(
-        v -> {
-          dialog.setMessage(summary + "\n\n" + describe(error));
-          TextView message = dialog.findViewById(android.R.id.message);
-          if (message != null) message.setTextIsSelectable(true);
-          v.setVisibility(View.GONE);
-        });
+    host.offerDelete(
+        new ProfileDeleteDialogFragment.Offer(
+            profile.id(),
+            ctx.getString(R.string.settings_profile_damaged_title, profile.name()),
+            withDiscardWarning(profile, ctx.getString(R.string.settings_profile_damaged_message)),
+            describe(error),
+            canDelete(profile.id())));
   }
 
   /**
@@ -503,54 +496,6 @@ final class ProfilePicker {
       last = line;
     }
     return out.toString();
-  }
-
-  /** Asks for a profile name; a blank one keeps the dialog open. */
-  private void askName(int title, String initial, java.util.function.Consumer<String> onName) {
-    EditText input = new EditText(ctx);
-    input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-    input.setSingleLine();
-    input.setHint(R.string.settings_profile_name_hint);
-    input.setText(initial);
-    input.setSelection(initial.length());
-    FrameLayout holder = new FrameLayout(ctx);
-    int pad = (int) (20 * ctx.getResources().getDisplayMetrics().density);
-    holder.setPadding(pad, pad / 2, pad, 0);
-    holder.addView(input);
-
-    AlertDialog dialog =
-        new MaterialAlertDialogBuilder(ctx)
-            .setTitle(title)
-            .setView(holder)
-            .setPositiveButton(R.string.btn_save, null)
-            .setNegativeButton(R.string.cancel, null)
-            .create();
-    showWithContrast(dialog);
-    // Set after show(): the default handler would dismiss on a blank name
-    dialog
-        .getButton(AlertDialog.BUTTON_POSITIVE)
-        .setOnClickListener(
-            v -> {
-              String name = input.getText().toString().trim();
-              if (name.isEmpty()) {
-                input.setError(ctx.getString(R.string.settings_profile_name_required));
-                return;
-              }
-              dialog.dismiss();
-              onName.accept(name);
-            });
-  }
-
-  private void showWithContrast(AlertDialog dialog) {
-    dialog.setOnShowListener(
-        dlg -> {
-          try {
-            DialogUtils.improveAlertDialogButtonContrastForNight(dialog, ctx);
-          } catch (Throwable ignore) {
-            // Dialog contrast improvement is best-effort
-          }
-        });
-    dialog.show();
   }
 
   /**

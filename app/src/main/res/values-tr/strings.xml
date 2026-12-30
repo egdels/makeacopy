@@ -93,6 +93,9 @@
     <string name="settings_profile_rename">Yeniden adlandır…</string>
     <string name="settings_profile_duplicate">Çoğalt…</string>
     <string name="settings_profile_delete">Sil…</string>
+    <string name="settings_profile_save_as_title">Profil olarak kaydet</string>
+    <string name="settings_profile_rename_title">Yeniden adlandır</string>
+    <string name="settings_profile_duplicate_title">Çoğalt</string>
     <string name="settings_profile_name_hint">Profil adı</string>
     <string name="settings_profile_name_required">Bir ad girin</string>
     <string name="settings_profile_copy_name">%1$s (kopya)</string>

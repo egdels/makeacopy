@@ -93,6 +93,9 @@
     <string name="settings_profile_rename">Naam wijzigen…</string>
     <string name="settings_profile_duplicate">Dupliceren…</string>
     <string name="settings_profile_delete">Verwijderen…</string>
+    <string name="settings_profile_save_as_title">Opslaan als profiel</string>
+    <string name="settings_profile_rename_title">Naam wijzigen</string>
+    <string name="settings_profile_duplicate_title">Dupliceren</string>
     <string name="settings_profile_name_hint">Profielnaam</string>
     <string name="settings_profile_name_required">Voer een naam in</string>
     <string name="settings_profile_copy_name">%1$s (kopie)</string>

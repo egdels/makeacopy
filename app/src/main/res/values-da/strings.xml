@@ -92,6 +92,9 @@
     <string name="settings_profile_rename">Omdøb…</string>
     <string name="settings_profile_duplicate">Dupliker…</string>
     <string name="settings_profile_delete">Slet…</string>
+    <string name="settings_profile_save_as_title">Gem som profil</string>
+    <string name="settings_profile_rename_title">Omdøb</string>
+    <string name="settings_profile_duplicate_title">Dupliker</string>
     <string name="settings_profile_name_hint">Profilnavn</string>
     <string name="settings_profile_name_required">Indtast et navn</string>
     <string name="settings_profile_copy_name">%1$s (kopi)</string>

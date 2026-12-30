@@ -90,6 +90,9 @@
     <string name="settings_profile_rename">เปลี่ยนชื่อ…</string>
     <string name="settings_profile_duplicate">ทำสำเนา…</string>
     <string name="settings_profile_delete">ลบ…</string>
+    <string name="settings_profile_save_as_title">บันทึกเป็นโปรไฟล์</string>
+    <string name="settings_profile_rename_title">เปลี่ยนชื่อ</string>
+    <string name="settings_profile_duplicate_title">ทำสำเนา</string>
     <string name="settings_profile_name_hint">ชื่อโปรไฟล์</string>
     <string name="settings_profile_name_required">ป้อนชื่อ</string>
     <string name="settings_profile_copy_name">สำเนาของ %1$s</string>

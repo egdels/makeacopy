@@ -92,6 +92,9 @@
     <string name="settings_profile_rename">Byt namn…</string>
     <string name="settings_profile_duplicate">Duplicera…</string>
     <string name="settings_profile_delete">Ta bort…</string>
+    <string name="settings_profile_save_as_title">Spara som profil</string>
+    <string name="settings_profile_rename_title">Byt namn</string>
+    <string name="settings_profile_duplicate_title">Duplicera</string>
     <string name="settings_profile_name_hint">Profilnamn</string>
     <string name="settings_profile_name_required">Ange ett namn</string>
     <string name="settings_profile_copy_name">%1$s (kopia)</string>

@@ -88,6 +88,9 @@
     <string name="settings_profile_rename">Μετονομασία…</string>
     <string name="settings_profile_duplicate">Δημιουργία αντιγράφου…</string>
     <string name="settings_profile_delete">Διαγραφή…</string>
+    <string name="settings_profile_save_as_title">Αποθήκευση ως προφίλ</string>
+    <string name="settings_profile_rename_title">Μετονομασία</string>
+    <string name="settings_profile_duplicate_title">Δημιουργία αντιγράφου</string>
     <string name="settings_profile_name_hint">Όνομα προφίλ</string>
     <string name="settings_profile_name_required">Εισαγάγετε ένα όνομα</string>
     <string name="settings_profile_copy_name">%1$s (αντίγραφο)</string>

@@ -297,6 +297,65 @@ public class ProfileConfirmInstrumentedTest {
   }
 
   @Test
+  public void aRenameThatOutlivesTheDialogIsSaved() {
+    // catches: submitting another task to the executor that was shut down with the dialog, which
+    // ends the process with a RejectedExecutionException.
+    AtomicReference<Throwable> uncaught = new AtomicReference<>();
+    Thread.UncaughtExceptionHandler handler = Thread.getDefaultUncaughtExceptionHandler();
+    Thread.setDefaultUncaughtExceptionHandler((thread, error) -> uncaught.set(error));
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      CountDownLatch reached = new CountDownLatch(1);
+      CountDownLatch release = new CountDownLatch(1);
+      files.onCommit(
+          SettingsCatalog.PREFS_PROFILES,
+          () -> {
+            reached.countDown();
+            waitFor(release);
+            return true;
+          });
+      try {
+        menu(R.string.settings_profile_rename);
+        nameField().perform(replaceText("Novels"));
+        onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click());
+        waitFor(reached);
+        onView(withText(R.string.cancel)).inRoot(isDialog()).perform(click());
+        awaitClosed(scenario);
+      } finally {
+        release.countDown();
+      }
+      await()
+          .atMost(Duration.ofSeconds(5))
+          .untilAsserted(() -> assertEquals("Novels", profiles.get(BOOKS).name()));
+      await()
+          .during(Duration.ofMillis(500))
+          .atMost(Duration.ofSeconds(2))
+          .untilAsserted(() -> assertNull(uncaught.get()));
+    } finally {
+      Thread.setDefaultUncaughtExceptionHandler(handler);
+    }
+  }
+
+  @Test
+  public void theNameAndDeleteDialogsSurviveRotation() {
+    // catches: plain AlertDialogs, which are gone after recreation, and a lost typed name.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      menu(R.string.settings_profile_save_as);
+      nameField().perform(replaceText("Trips"));
+      scenario.recreate();
+      nameField().check(matches(withText("Trips")));
+      onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click());
+      awaitLabel(scenario, "Trips");
+      choose(scenario, "Receipts");
+
+      menu(R.string.settings_profile_delete);
+      scenario.recreate();
+      onView(withText(R.string.delete)).inRoot(isDialog()).perform(click());
+      awaitLabel(scenario, "Books");
+      assertNull(profiles.get(RECEIPTS));
+    }
+  }
+
+  @Test
   public void editsOfDeviceSettingsOutliveAChosenProfile() {
     // why: retention and the flashlight prompt share the sheet with the profile settings, but
     //      belong to no profile.
