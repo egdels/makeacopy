@@ -257,7 +257,12 @@ public class OptionsDialogFragment extends DialogFragment {
     int i = 0;
     for (Section s : expanded) names[i++] = s.name();
     outState.putStringArray(SAVED_EXPANDED, names);
-    outState.putBundle(SAVED_PROFILES, confirm.profiles.save());
+    outState.putBundle(
+        SAVED_PROFILES,
+        confirm.profiles.save(
+            SettingsProfiles.activeId(
+                requireContext()
+                    .getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE))));
     if (sheet != null && ocrPanel != null) {
       outState.putString(STATE_OCR_LANGUAGE, ocrPanel.pickedLanguage());
       outState.putString(SAVED_SHOWN, dialogState().toJson(null));

@@ -128,13 +128,17 @@ final class ProfilePicker {
     /** The live settings when the dialog was opened. */
     @Nullable private SettingsSnapshot opened;
 
+    /** The profile that was active when a restored draft was saved, if one was. */
+    @Nullable private String activeWhenSaved;
+
     private static final String PENDING = "pending";
     private static final String KEPT = "kept";
     private static final String CREATED = "created";
     private static final String OPENED = "opened";
+    private static final String ACTIVE = "active";
 
     /** Everything but the stored profiles, which are read again. */
-    Bundle save() {
+    Bundle save(@Nullable String activeId) {
       Bundle keptJson = new Bundle();
       kept.forEach((id, snapshot) -> keptJson.putString(id, snapshot.toJson(null)));
       Bundle names = new Bundle();
@@ -144,6 +148,7 @@ final class ProfilePicker {
       state.putBundle(KEPT, keptJson);
       state.putBundle(CREATED, names);
       if (opened != null) state.putString(OPENED, opened.toJson(null));
+      state.putString(ACTIVE, activeId);
       return state;
     }
 
@@ -152,6 +157,7 @@ final class ProfilePicker {
       Draft draft = new Draft();
       if (state == null) return draft;
       draft.pendingId = state.getString(PENDING);
+      draft.activeWhenSaved = state.getString(ACTIVE);
       Bundle keptJson = state.getBundle(KEPT);
       for (String id : keptJson.keySet()) {
         draft.kept.put(id, SettingsSnapshot.fromJson(keptJson.getString(id)));
@@ -224,6 +230,11 @@ final class ProfilePicker {
           });
     }
     refresh();
+    // A Confirm or Delete may have been finished after the draft was saved. Posted, as the system
+    // has yet to fill the controls with what they showed.
+    if (draft.activeWhenSaved != null && !draft.activeWhenSaved.equals(activeId())) {
+      main.post(this::onLiveSettingsChanged);
+    }
     reload();
   }
 
@@ -281,6 +292,7 @@ final class ProfilePicker {
 
   private void onLiveSettingsChanged() {
     if (destroyed) return;
+    draft.activeWhenSaved = null;
     draft.opened = SettingsSnapshot.capture(this::prefs);
     if (draft.pendingId == null) host.showSaved();
   }

@@ -32,9 +32,12 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
+import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -374,6 +377,28 @@ public class ProfileConfirmInstrumentedTest {
   }
 
   @Test
+  public void aSheetRestoredAfterItsProfileWasReplacedShowsTheNewSettings() {
+    // why: a delete that outlived the saved state of the sheet, or was finished when the app was
+    //      started again, left the controls on the settings of the deleted profile. Confirm then
+    //      saved them into the profile that had taken its place.
+    // catches: trusting the saved state although another profile has become active.
+    snapshot(true, true).apply(files::open);
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      afterStateIsSaved(scenario, () -> profiles.delete(BOOKS));
+      recreateAfterProcessDeath(scenario);
+
+      awaitLabel(scenario, "Forms");
+      onView(withId(R.id.dialog_checkbox_skip_ocr))
+          .inRoot(isDialog())
+          .check(matches(not(isChecked())));
+      confirm();
+      awaitClosed(scenario);
+      assertEquals(FORMS, activeProfile());
+      assertLive(false, false);
+    }
+  }
+
+  @Test
   public void aRenameThatOutlivesTheDialogIsSaved() {
     // why: the sheet can be closed while the disk is slow.
     // catches: submitting another task to the executor that was shut down with the dialog, which
@@ -467,6 +492,44 @@ public class ProfileConfirmInstrumentedTest {
   private static void recreateAfterProcessDeath(ActivityScenario<HiltTestActivity> scenario) {
     scenario.onActivity(activity -> options(activity).getViewModelStore().clear());
     scenario.recreate();
+  }
+
+  /** Runs {@code change} once, as soon as the activity has saved its state. */
+  private static void afterStateIsSaved(
+      ActivityScenario<HiltTestActivity> scenario, Runnable change) {
+    scenario.onActivity(
+        activity ->
+            activity.registerActivityLifecycleCallbacks(
+                new StateSavedCallback(change)));
+  }
+
+  private record StateSavedCallback(Runnable change)
+      implements Application.ActivityLifecycleCallbacks {
+    @Override
+    public void onActivityPostSaveInstanceState(Activity activity, Bundle state) {
+      change.run();
+    }
+
+    @Override
+    public void onActivityCreated(Activity activity, Bundle state) {}
+
+    @Override
+    public void onActivityStarted(Activity activity) {}
+
+    @Override
+    public void onActivityResumed(Activity activity) {}
+
+    @Override
+    public void onActivityPaused(Activity activity) {}
+
+    @Override
+    public void onActivityStopped(Activity activity) {}
+
+    @Override
+    public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+
+    @Override
+    public void onActivityDestroyed(Activity activity) {}
   }
 
   private static void openMenu() {
