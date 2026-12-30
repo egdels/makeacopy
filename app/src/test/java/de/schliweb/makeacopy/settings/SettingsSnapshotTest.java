@@ -207,7 +207,8 @@ public class SettingsSnapshotTest {
     assertEquals(
         Map.of("crop_options/aspect_custom_h", 1.5f, "export_options/skip_ocr", true),
         SettingsSnapshot.fromJson(json).values());
-    assertEquals(1, SettingsSnapshot.fromJson("{\"version\":4294967297,\"settings\":{}}").version());
+    // 2^32 + 2: cut down to an int it would be 2, not the 1 that stands for "no version"
+    assertEquals(1, SettingsSnapshot.fromJson("{\"version\":4294967298,\"settings\":{}}").version());
   }
 
   @Test

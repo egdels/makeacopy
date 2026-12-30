@@ -325,7 +325,7 @@ public class SettingsProfilesTest {
   public void beingKilledDuringSaveAsNeverMixesTwoProfiles() {
     // why: the profile that becomes active is stored by the same change, so its row and the note
     //      have to reach the disk together.
-    // catches: a note without a row, or a new row whose settings are never applied.
+    // catches: storing the new row before the note, so that its settings are never applied.
     Map<String, Integer> outcomes = new TreeMap<>();
     for (int kill = 0; !outcomes.containsKey("finished"); kill++) {
       disk.clear();

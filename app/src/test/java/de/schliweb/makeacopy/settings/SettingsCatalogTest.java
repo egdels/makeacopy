@@ -10,6 +10,7 @@
 package de.schliweb.makeacopy.settings;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -123,17 +124,20 @@ public class SettingsCatalogTest {
         SettingsCatalog.find(SettingsCatalog.PREFS_LOCATIONS, "inbox_uri").scope());
   }
 
-  @Test(expected = IllegalArgumentException.class)
+  @Test
   public void aDeviceSettingCannotBeDeviceBound() {
     // why: no profile stores a device setting, so the mark would silently do nothing.
-    new SettingsCatalog.Setting(
-        SettingsCatalog.PREFS_MAIN,
-        "x",
-        SettingsCatalog.Type.BOOLEAN,
-        false,
-        SettingsCatalog.Group.APP,
-        SettingsCatalog.Scope.DEVICE,
-        true);
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new SettingsCatalog.Setting(
+                SettingsCatalog.PREFS_MAIN,
+                "x",
+                SettingsCatalog.Type.BOOLEAN,
+                false,
+                SettingsCatalog.Group.APP,
+                SettingsCatalog.Scope.DEVICE,
+                true));
   }
 
   @Test
