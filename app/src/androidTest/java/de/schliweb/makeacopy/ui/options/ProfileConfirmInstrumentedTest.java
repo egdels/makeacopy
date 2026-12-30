@@ -38,6 +38,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.Looper;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -405,7 +406,12 @@ public class ProfileConfirmInstrumentedTest {
     // ends the process with a RejectedExecutionException.
     AtomicReference<Throwable> uncaught = new AtomicReference<>();
     Thread.UncaughtExceptionHandler handler = Thread.getDefaultUncaughtExceptionHandler();
-    Thread.setDefaultUncaughtExceptionHandler((thread, error) -> uncaught.set(error));
+    Thread.setDefaultUncaughtExceptionHandler(
+        (thread, error) -> {
+          uncaught.compareAndSet(null, error);
+          // Without its loop the main thread would end here, and the test hang instead of fail
+          if (thread == Looper.getMainLooper().getThread()) Looper.loop();
+        });
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       CountDownLatch reached = new CountDownLatch(1);
       CountDownLatch release = new CountDownLatch(1);
