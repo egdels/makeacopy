@@ -86,6 +86,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void aNewProfileIsStoredUnderATrimmedName() {
+    // why: the stored row is what every later switch and restore reads.
     create("r", "  Receipts ", RECEIPTS);
 
     SettingsProfile stored = profiles.get("r");
@@ -99,6 +100,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void aBlankNameIsRejected() {
+    // why: a profile without a name cannot be told apart in the menu.
     assertThrows(IllegalArgumentException.class, () -> create("x", "  ", BOOKS));
     assertEquals(List.of(), names());
 
@@ -120,6 +122,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void renameChangesOnlyNameAndTimestamp() {
+    // why: a rename must not touch the settings, or bring back a deleted profile.
     create("r", "Receipts", RECEIPTS);
 
     profiles.rename("r", " Bills ");
@@ -135,6 +138,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void editsOfAProfileThatWasDeletedAreDropped() {
+    // why: a staged edit must not bring back a deleted profile without a name.
     booksActive();
     profiles.delete("r");
 
@@ -174,6 +178,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void confirmSwitchesAndKeepsTheSettingsOfBoth() {
+    // why: the settings of the profile being left live only in the live files until now.
     booksActive();
     SettingsSnapshot edited = settings(false, "A5", BOOKS_FOLDER);
 
@@ -343,6 +348,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void deletingAnotherProfileLeavesTheLiveSettings() {
+    // why: only the active profile is tied to the live settings.
     booksActive();
 
     assertFalse(profiles.delete("r"));
@@ -356,6 +362,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void theLastProfileCannotBeDeleted() {
+    // why: one profile always has to be active.
     booksActive();
     profiles.delete("r");
 
@@ -379,6 +386,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void theFirstUseMakesDefaultFromTheLiveSettings() {
+    // why: opening the options for the first time must not change a setting.
     BOOKS.apply(disk::open);
 
     assertFalse(profiles.ensureActive("Default", null));
@@ -406,6 +414,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void aMissingActiveIdFindsTheProfileThatIsLive() {
+    // why: being killed between storing "Default" and its id must not make a second one.
     create("a", "Archive", RECEIPTS);
     create("b", "Books", BOOKS);
     BOOKS.apply(disk::open);
@@ -418,6 +427,7 @@ public class SettingsProfilesTest {
 
   @Test
   public void activeIdIsADevicePreference() {
+    // why: a profile that carries the active id would switch to another one.
     assertNull(SettingsProfiles.activeId(new MapSharedPreferences()));
     assertEquals(
         SettingsCatalog.Scope.DEVICE,

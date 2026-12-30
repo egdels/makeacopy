@@ -288,6 +288,8 @@ final class ProfilePicker {
   private void onLoaded(List<SettingsProfile> all) {
     if (destroyed) return;
     draft.stored = all;
+    // The process may have died after Confirm stored them, and the draft was restored
+    for (SettingsProfile profile : all) draft.created.remove(profile.id());
     refresh();
     // From now on a screen reader reads out the name when it changes; set only after the first
     // fill, which would otherwise be announced as the dialog opens

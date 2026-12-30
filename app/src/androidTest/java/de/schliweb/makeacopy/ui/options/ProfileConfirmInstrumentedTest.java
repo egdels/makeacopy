@@ -100,6 +100,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void aFailedSaveChangesNothingAndLeavesTheDraftForRetry() {
+    // why: a full disk must cost neither the edits nor a half-done switch.
     // catches: Confirm saves one profile or switches although the write failed, or dismisses the
     // sheet on failure.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
@@ -140,6 +141,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void aBlockedSaveLeavesTheUiResponsiveAndCompletesAfterRecreation() {
+    // why: the save runs in the background and can outlive the activity that started it.
     // catches: waiting for the disk in Confirm, or delivering through a retired dialog after
     // recreation.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
@@ -181,6 +183,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void openingOptionsRepairsAMissingActiveIdWithoutChangingSettings() {
+    // why: only opening the sheet must not change a setting.
     // catches: opening the sheet leaves a dangling id, marks a profile with other settings active,
     // or creates a duplicate on reopening.
     snapshot(false, true).apply(files::open);
@@ -199,6 +202,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void deletingTheActiveProfileAppliesTheFirstRemainingOne() {
+    // why: the live settings belong to the active profile, so they go with it.
     // catches: deleting the active profile leaves its settings or selects the wrong replacement.
     snapshot(true, true).apply(files::open);
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
@@ -218,6 +222,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void deletingAPreviewRestoresThePreviousDraftWithoutChangingLiveSettings() {
+    // why: the sheet has to show some profile afterwards, with what was edited there.
     // catches: deleting a preview applies its settings or discards the previous staged edits.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
@@ -251,6 +256,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void saveAsThenEditKeepsTheSourceAsItWasOpened() {
+    // why: both orders of saving and editing must leave the source alone.
     // catches: edits made after "Save as" going to the source, or missing from the new profile.
     // The source is a previewed profile here, whose edits are staged, not live.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
@@ -269,7 +275,25 @@ public class ProfileConfirmInstrumentedTest {
   }
 
   @Test
+  public void saveAsTakesBackInboxOptionsThatWereSavedAtOnce() {
+    // why: the inbox options are saved as they are changed, so the live settings of the source no
+    //      longer are those it was opened with.
+    // catches: storing the live settings for the source instead of the opened ones.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      main().edit().putBoolean("inbox_auto_new_scan", true).commit();
+      saveAs(scenario, "Trips");
+      confirm();
+      awaitClosed(scenario);
+
+      assertTrue(main().getBoolean("inbox_auto_new_scan", false));
+      assertEquals("Trips", profiles.get(activeProfile()).name());
+      assertEquals(SettingsSnapshot.defaults(), stored(BOOKS));
+    }
+  }
+
+  @Test
   public void cancelAfterSaveAsLeavesNoProfile() {
+    // why: Cancel changes nothing.
     // catches: storing the new profile before Confirm.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       saveAs(scenario, "Trips");
@@ -283,6 +307,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void theOnlyProfileCannotBeDeleted() {
+    // why: one profile always has to be active.
     // catches: an entry that is enabled and ends in an error, or one that is missing.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       openMenu();
@@ -298,6 +323,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void theNameDialogRejectsATakenNameAndProposesAFreeOne() {
+    // why: two entries that look the same, next to a delete that cannot be undone.
     // catches: a check that is case-sensitive, or that only the store makes, after the dialog.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       menu(R.string.settings_profile_save_as);
@@ -349,6 +375,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void aRenameThatOutlivesTheDialogIsSaved() {
+    // why: the sheet can be closed while the disk is slow.
     // catches: submitting another task to the executor that was shut down with the dialog, which
     // ends the process with a RejectedExecutionException.
     AtomicReference<Throwable> uncaught = new AtomicReference<>();
@@ -388,6 +415,7 @@ public class ProfileConfirmInstrumentedTest {
 
   @Test
   public void theNameAndDeleteDialogsSurviveRotation() {
+    // why: a rotation must not lose a name that was typed.
     // catches: plain AlertDialogs, which are gone after recreation, and a lost typed name.
     try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       menu(R.string.settings_profile_save_as);
