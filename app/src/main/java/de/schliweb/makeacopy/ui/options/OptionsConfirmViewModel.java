@@ -9,7 +9,7 @@
  */
 package de.schliweb.makeacopy.ui.options;
 
-import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,12 +18,14 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import de.schliweb.makeacopy.BuildConfig;
-import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
+import de.schliweb.makeacopy.settings.SettingsProfile;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 
 /** Owns the active Confirm and its draft across configuration changes. */
 public final class OptionsConfirmViewModel extends ViewModel {
@@ -36,8 +38,8 @@ public final class OptionsConfirmViewModel extends ViewModel {
       @Nullable String pickedOcrLanguage) {}
 
   record Selection(
-      ProfilePicker.Changes profiles,
-      ProfilePreviewContext.PreferenceChanges preferences,
+      SettingsProfiles.Edits profiles,
+      Map<SettingsCatalog.Setting, Object> settings,
       Bundle cameraResult,
       Bundle exportResult,
       String previousOcrLanguage,
@@ -45,8 +47,7 @@ public final class OptionsConfirmViewModel extends ViewModel {
 
   record Result(Selection selection, @Nullable RuntimeException error) {}
 
-  record Deletion(
-      SettingsProfileEntity profile, boolean activated, @Nullable RuntimeException error) {}
+  record Deletion(SettingsProfile profile, boolean activated, @Nullable RuntimeException error) {}
 
   final ProfilePicker.Draft profiles = new ProfilePicker.Draft();
   final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -69,40 +70,45 @@ public final class OptionsConfirmViewModel extends ViewModel {
     result.setValue(null);
   }
 
-  void submit(Selection selection, SettingsProfiles settingsProfiles, Context application) {
+  /**
+   * Saves the selection. Without a change to the stored profiles this is what it was before there
+   * were any: the settings are written at once, on the caller's thread.
+   *
+   * @param live the preference files the settings are read from
+   */
+  void submit(
+      Selection selection,
+      SettingsProfiles settingsProfiles,
+      Function<String, SharedPreferences> live) {
     if (pending || result.getValue() != null) return;
     pending = true;
-    if (selection.profiles().writes().isEmpty()) {
-      complete(selection, application, null);
+    if (selection.profiles().isEmpty()) {
+      SettingsSnapshot.write(selection.settings(), live);
+      complete(selection, null);
       return;
     }
     executor.execute(
         () -> {
           RuntimeException error = null;
           try {
-            settingsProfiles.updateSnapshots(
-                selection.profiles().writes(), BuildConfig.VERSION_NAME);
+            settingsProfiles.confirm(
+                selection.profiles(), selection.settings(), BuildConfig.VERSION_NAME);
           } catch (RuntimeException e) {
             error = e;
           }
           RuntimeException failure = error;
-          main.post(() -> complete(selection, application, failure));
+          main.post(() -> complete(selection, failure));
         });
   }
 
-  void delete(
-      SettingsProfileEntity profile, SettingsProfiles settingsProfiles, Context application) {
+  void delete(SettingsProfile profile, SettingsProfiles settingsProfiles) {
     if (pending) return;
     pending = true;
     executor.execute(
         () -> {
           Deletion deletionResult;
           try {
-            boolean activated =
-                settingsProfiles.delete(
-                    profile.id,
-                    file -> application.getSharedPreferences(file, Context.MODE_PRIVATE));
-            deletionResult = new Deletion(profile, activated, null);
+            deletionResult = new Deletion(profile, settingsProfiles.delete(profile.id()), null);
           } catch (RuntimeException e) {
             deletionResult = new Deletion(profile, false, e);
           }
@@ -115,17 +121,7 @@ public final class OptionsConfirmViewModel extends ViewModel {
         });
   }
 
-  private void complete(
-      Selection selection, Context application, @Nullable RuntimeException error) {
-    if (error == null) {
-      selection.preferences().apply(application);
-      String target = selection.profiles().target();
-      if (target != null) {
-        SettingsProfiles.setActiveId(
-            application.getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE),
-            target);
-      }
-    }
+  private void complete(Selection selection, @Nullable RuntimeException error) {
     pending = false;
     result.setValue(new Result(selection, error));
   }

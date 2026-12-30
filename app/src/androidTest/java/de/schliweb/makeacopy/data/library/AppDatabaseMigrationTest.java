@@ -52,7 +52,7 @@ public class AppDatabaseMigrationTest {
 
     database =
         Room.databaseBuilder(context, AppDatabase.class, databaseName)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2)
             .allowMainThreadQueries()
             .build();
     assertNotNull(database.scanPageTextDao());
@@ -78,24 +78,6 @@ public class AppDatabaseMigrationTest {
           new String[] {SCAN_ID, String.valueOf(PAGE_INDEX)});
       assertEquals(0, queryFtsCount(migrated, "beta"));
     }
-  }
-
-  @Test
-  public void migration2To3AddsSettingsProfilesAndKeepsScans() {
-    createVersion1DatabaseWithScan();
-
-    database =
-        Room.databaseBuilder(context, AppDatabase.class, databaseName)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
-            .allowMainThreadQueries()
-            .build();
-    assertEquals(0, database.settingsProfileDao().getAll().size());
-    database.settingsProfileDao().insert(new SettingsProfileEntity("p1", "Receipts", "{}", 1L, 1L));
-
-    assertEquals("Receipts", database.settingsProfileDao().getById("p1").name);
-    assertEquals(0, database.settingsProfileDao().deleteById("p1"));
-    assertEquals("p1", database.settingsProfileDao().getAll().get(0).id);
-    assertEquals(1, database.scansDao().getAll().size());
   }
 
   private void createVersion1DatabaseWithScan() {

@@ -29,16 +29,13 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import de.schliweb.makeacopy.R;
-import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
-import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
 import de.schliweb.makeacopy.settings.MapSharedPreferences;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
+import de.schliweb.makeacopy.settings.SettingsProfile;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -52,8 +49,7 @@ import org.junit.runner.RunWith;
 public class ProfilePickerA11yTest {
 
   private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-  private final Map<String, MapSharedPreferences> files = new HashMap<>();
-  private final List<SettingsProfileEntity> stored = new ArrayList<>();
+  private final Map<String, MapSharedPreferences> files = new ConcurrentHashMap<>();
   private ExecutorService io;
   private Context ctx;
 
@@ -74,11 +70,17 @@ public class ProfilePickerA11yTest {
             return files.computeIfAbsent(name, n -> new MapSharedPreferences());
           }
         };
-    String json = SettingsSnapshot.defaults().toJson(null);
-    stored.add(new SettingsProfileEntity("p1", "Books", json, 0, 0));
-    stored.add(new SettingsProfileEntity("p2", "Receipts", json, 0, 0));
-    SettingsProfiles.setActiveId(
-        ctx.getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE), "p1");
+    SettingsProfiles profiles = SettingsProfiles.of(ctx);
+    SettingsSnapshot settings = SettingsSnapshot.defaults();
+    profiles.confirm(
+        new SettingsProfiles.Edits(
+            null, Map.of("p1", settings, "p2", settings), Map.of("p1", "Books", "p2", "Receipts")),
+        Map.of(),
+        null);
+    ctx.getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE)
+        .edit()
+        .putString(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, "p1")
+        .apply();
   }
 
   @After
@@ -110,7 +112,7 @@ public class ProfilePickerA11yTest {
   public void aChosenProfileIsNotAppliedYet() throws Exception {
     open(true);
 
-    instrumentation.runOnMainSync(() -> picker.choose(stored.get(1)));
+    instrumentation.runOnMainSync(() -> picker.choose(SettingsProfiles.of(ctx).get("p2")));
 
     assertEquals("Receipts", value.getText().toString());
     assertEquals(
@@ -141,7 +143,7 @@ public class ProfilePickerA11yTest {
                   row,
                   value,
                   switchable,
-                  new SettingsProfiles(new Repository()),
+                  SettingsProfiles.of(ctx),
                   io,
                   "test",
                   new Host());
@@ -165,44 +167,6 @@ public class ProfilePickerA11yTest {
     return null;
   }
 
-  private final class Repository implements SettingsProfileRepository {
-    @Override
-    public List<SettingsProfileEntity> getAll() {
-      return new ArrayList<>(stored);
-    }
-
-    @Override
-    public SettingsProfileEntity getById(String id) {
-      for (SettingsProfileEntity p : stored) if (p.id.equals(id)) return p;
-      return null;
-    }
-
-    @Override
-    public void insert(SettingsProfileEntity profile) {
-      stored.add(profile);
-    }
-
-    @Override
-    public void update(SettingsProfileEntity profile) {}
-
-    @Override
-    public void updateSnapshots(Map<String, String> snapshots, long updatedAt) {
-      snapshots.forEach(
-          (id, json) -> {
-            SettingsProfileEntity row = getById(id);
-            if (row != null) {
-              row.json = json;
-              row.updatedAt = updatedAt;
-            }
-          });
-    }
-
-    @Override
-    public int deleteById(String id) {
-      return stored.size() > 1 && stored.removeIf(p -> p.id.equals(id)) ? 1 : 0;
-    }
-  }
-
   private static final class Host implements ProfilePicker.Host {
     @NonNull
     @Override
@@ -222,6 +186,6 @@ public class ProfilePickerA11yTest {
     }
 
     @Override
-    public void deleteProfile(SettingsProfileEntity profile) {}
+    public void deleteProfile(SettingsProfile profile) {}
   }
 }

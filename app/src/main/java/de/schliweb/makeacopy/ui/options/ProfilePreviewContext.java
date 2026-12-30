@@ -52,14 +52,17 @@ final class ProfilePreviewContext extends ContextWrapper {
     return SettingsSnapshot.capture(this::prefs);
   }
 
-  /** Captures only catalogued writes, without retaining the context or its views. */
-  PreferenceChanges changesFrom(@NonNull Context live) {
+  /**
+   * The settings that differ from the live ones; {@code null} stands for an unset one. The app
+   * language is applied as it is picked, and the active profile is not a control of the dialog.
+   */
+  Map<SettingsCatalog.Setting, Object> changesFrom(@NonNull Context live) {
     Map<String, Map<String, ?>> before = new HashMap<>();
     Map<String, Map<String, ?>> after = new HashMap<>();
     Map<SettingsCatalog.Setting, Object> changes = new LinkedHashMap<>();
     for (SettingsCatalog.Setting setting : SettingsCatalog.ALL) {
-      if (setting.group() == SettingsCatalog.Group.APP
-          && !setting.prefsFile().equals(SettingsCatalog.PREFS_MAIN)) {
+      if (setting.prefsFile().equals(SettingsCatalog.PREFS_LANGUAGE)
+          || setting.key().equals(SettingsCatalog.PREF_ACTIVE_PROFILE_ID)) {
         continue;
       }
       String file = setting.prefsFile();
@@ -70,31 +73,7 @@ final class ProfilePreviewContext extends ContextWrapper {
       Object newValue = after.computeIfAbsent(file, f -> prefs(f).getAll()).get(setting.key());
       if (!Objects.equals(oldValue, newValue)) changes.put(setting, newValue);
     }
-    return new PreferenceChanges(changes);
-  }
-
-  record PreferenceChanges(Map<SettingsCatalog.Setting, Object> values) {
-    void apply(Context context) {
-      Map<String, SharedPreferences.Editor> editors = new LinkedHashMap<>();
-      values.forEach(
-          (setting, value) -> {
-            SharedPreferences.Editor editor =
-                editors.computeIfAbsent(
-                    setting.prefsFile(), f -> context.getSharedPreferences(f, MODE_PRIVATE).edit());
-            String key = setting.key();
-            if (value == null) {
-              editor.remove(key);
-            } else {
-              switch (setting.type()) {
-                case BOOLEAN -> editor.putBoolean(key, (Boolean) value);
-                case STRING -> editor.putString(key, (String) value);
-                case INT -> editor.putInt(key, (Integer) value);
-                case FLOAT -> editor.putFloat(key, (Float) value);
-              }
-            }
-          });
-      editors.values().forEach(SharedPreferences.Editor::apply);
-    }
+    return changes;
   }
 
   private MapSharedPreferences prefs(String name) {

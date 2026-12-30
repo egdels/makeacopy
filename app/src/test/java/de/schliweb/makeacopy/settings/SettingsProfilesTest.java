@@ -10,159 +10,367 @@
 package de.schliweb.makeacopy.settings;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
-import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
-import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
-import java.util.ArrayList;
-import java.util.Comparator;
+import android.content.SharedPreferences;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.Test;
 
 public class SettingsProfilesTest {
 
-  private static final class FakeRepository implements SettingsProfileRepository {
-    final List<SettingsProfileEntity> rows = new ArrayList<>();
+  private static final String BOOKS_FOLDER = "content://tree/books";
+  private static final String RECEIPTS_FOLDER = "content://tree/receipts";
 
-    @Override
-    public List<SettingsProfileEntity> getAll() {
-      List<SettingsProfileEntity> sorted = new ArrayList<>(rows);
-      sorted.sort(Comparator.comparing(p -> p.name.toLowerCase(Locale.ROOT)));
-      return sorted;
-    }
-
-    @Override
-    public SettingsProfileEntity getById(String id) {
-      for (SettingsProfileEntity p : rows) if (p.id.equals(id)) return p;
-      return null;
-    }
-
-    @Override
-    public void insert(SettingsProfileEntity profile) {
-      rows.add(profile);
-    }
-
-    @Override
-    public void update(SettingsProfileEntity profile) {
-      // Rows are the same objects
-    }
-
-    @Override
-    public void updateSnapshots(Map<String, String> snapshots, long updatedAt) {
-      snapshots.forEach(
-          (id, json) -> {
-            SettingsProfileEntity row = getById(id);
-            if (row != null) {
-              row.json = json;
-              row.updatedAt = updatedAt;
-            }
-          });
-    }
-
-    @Override
-    public int deleteById(String id) {
-      return rows.size() > 1 && rows.removeIf(p -> p.id.equals(id)) ? 1 : 0;
-    }
-  }
-
-  private final FakeRepository repository = new FakeRepository();
+  private final TestDisk disk = new TestDisk();
   private final AtomicLong now = new AtomicLong(1000);
-  private final SettingsProfiles profiles = new SettingsProfiles(repository, now::incrementAndGet);
+  private SettingsProfiles profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
 
-  private static SettingsSnapshot snapshotWith(boolean skipOcr) {
-    return SettingsSnapshot.fromJson(
-        "{\"version\":1,\"settings\":{\"export_options/skip_ocr\":" + skipOcr + "}}");
+  /** Two settings of the main file, one of the crop file and the folder: every file a switch writes. */
+  private static SettingsSnapshot settings(boolean skipOcr, String aspect, String folder) {
+    TestDisk scratch = new TestDisk();
+    scratch.open(SettingsCatalog.PREFS_MAIN).edit().putBoolean("skip_ocr", skipOcr).apply();
+    scratch.open(SettingsCatalog.PREFS_CROP).edit().putString("aspect", aspect).apply();
+    if (folder != null) {
+      scratch.open(SettingsCatalog.PREFS_LOCATIONS).edit().putString("inbox_uri", folder).apply();
+    }
+    return SettingsSnapshot.capture(scratch::open);
+  }
+
+  private static final SettingsSnapshot BOOKS = settings(false, "A4", BOOKS_FOLDER);
+  private static final SettingsSnapshot RECEIPTS = settings(true, "FREE", RECEIPTS_FOLDER);
+
+  private void create(String id, String name, SettingsSnapshot snapshot) {
+    profiles.confirm(
+        new SettingsProfiles.Edits(null, Map.of(id, snapshot), Map.of(id, name)), Map.of(), "4.12");
+  }
+
+  private SharedPreferences main() {
+    return disk.open(SettingsCatalog.PREFS_MAIN);
+  }
+
+  private String activeId() {
+    return SettingsProfiles.activeId(main());
+  }
+
+  private SettingsSnapshot live() {
+    return SettingsSnapshot.capture(disk::open);
+  }
+
+  private List<String> names() {
+    return profiles.list().stream().map(SettingsProfile::name).toList();
+  }
+
+  /** "Books" is active and live, "Receipts" is stored; everything is on disk. */
+  private void booksActive() {
+    create("b", "Books", BOOKS);
+    create("r", "Receipts", RECEIPTS);
+    BOOKS.apply(disk::open);
+    main().edit().putString(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, "b").apply();
+    disk.flush();
+  }
+
+  private SettingsProfiles.Edits switchToReceipts(SettingsSnapshot left) {
+    Map<String, SettingsSnapshot> settings = new LinkedHashMap<>();
+    settings.put("b", left);
+    settings.put("r", RECEIPTS);
+    return new SettingsProfiles.Edits("r", settings, Map.of());
   }
 
   @Test
-  public void createStoresTheSnapshotUnderATrimmedName() {
-    SettingsProfileEntity created = profiles.create("  Receipts ", snapshotWith(true), "4.7.0");
+  public void aNewProfileIsStoredUnderATrimmedName() {
+    create("r", "  Receipts ", RECEIPTS);
 
-    assertEquals("Receipts", created.name);
-    assertEquals(created.createdAt, created.updatedAt);
-    assertEquals(snapshotWith(true), SettingsProfiles.snapshotOf(created));
-    assertEquals(1, profiles.list().size());
+    SettingsProfile stored = profiles.get("r");
+    assertEquals("Receipts", stored.name());
+    assertEquals(1001, stored.createdAt());
+    assertEquals(1001, stored.updatedAt());
+    assertEquals(RECEIPTS, stored.snapshot());
+    assertEquals("4.12", stored.snapshot().app());
+    assertNull("storing a profile must not activate it", activeId());
   }
 
   @Test
-  public void createRejectsABlankName() {
-    assertThrows(
-        IllegalArgumentException.class, () -> profiles.create("   ", snapshotWith(true), null));
-    assertEquals(0, profiles.list().size());
+  public void aBlankNameIsRejected() {
+    assertThrows(IllegalArgumentException.class, () -> create("x", "  ", BOOKS));
+    assertEquals(List.of(), names());
+
+    create("b", "Books", BOOKS);
+    assertThrows(IllegalArgumentException.class, () -> profiles.rename("b", ""));
+    assertEquals(List.of("Books"), names());
   }
 
   @Test
   public void listIsOrderedByName() {
-    profiles.create("book", snapshotWith(false), null);
-    profiles.create("Archive", snapshotWith(false), null);
+    // why: the menu lists the profiles in this order, and the first one replaces a deleted one.
+    // catches: storage order, id order, or an order that puts capitals first.
+    create("1", "book", BOOKS);
+    create("2", "Cards", BOOKS);
+    create("3", "Archive", BOOKS);
 
-    assertEquals("Archive", profiles.list().get(0).name);
+    assertEquals(List.of("Archive", "book", "Cards"), names());
   }
 
   @Test
-  public void renameChangesNameAndTimestamp() {
-    SettingsProfileEntity p = profiles.create("Old", snapshotWith(false), null);
-    long created = p.updatedAt;
+  public void renameChangesOnlyNameAndTimestamp() {
+    create("r", "Receipts", RECEIPTS);
 
-    profiles.rename(p.id, " New ");
+    profiles.rename("r", " Bills ");
+    profiles.rename("gone", "Other");
 
-    assertEquals("New", repository.getById(p.id).name);
-    assertEquals(true, repository.getById(p.id).updatedAt > created);
-    assertThrows(IllegalArgumentException.class, () -> profiles.rename(p.id, ""));
+    SettingsProfile stored = profiles.get("r");
+    assertEquals("Bills", stored.name());
+    assertEquals(1001, stored.createdAt());
+    assertEquals(1002, stored.updatedAt());
+    assertEquals(RECEIPTS, stored.snapshot());
+    assertEquals(List.of("Bills"), names());
   }
 
   @Test
-  public void updateReplacesTheSettings() {
-    SettingsProfileEntity p = profiles.create("P", snapshotWith(false), null);
+  public void editsOfAProfileThatWasDeletedAreDropped() {
+    booksActive();
+    profiles.delete("r");
 
-    profiles.update(p.id, snapshotWith(true), "4.8.0");
+    profiles.confirm(
+        new SettingsProfiles.Edits(null, Map.of("r", RECEIPTS), Map.of()), Map.of(), null);
 
-    assertEquals(snapshotWith(true), SettingsProfiles.snapshotOf(repository.getById(p.id)));
-    assertEquals("4.8.0", SettingsProfiles.snapshotOf(repository.getById(p.id)).app());
+    assertEquals(List.of("Books"), names());
   }
 
   @Test
-  public void updatingADeletedProfileDoesNothing() {
-    SettingsProfileEntity p = profiles.create("P", snapshotWith(false), null);
-    profiles.create("Other profile", snapshotWith(false), null);
-    profiles.delete(p.id, file -> new MapSharedPreferences());
+  public void theFolderIsStoredApartFromTheBackedUpSettings() {
+    // why: a folder permission and its name must not leave the device with a backup, while the
+    // rest of the profile must. The second file is the one the backup rules exclude.
+    create("r", "Receipts", RECEIPTS);
 
-    profiles.update(p.id, snapshotWith(true), null);
-    profiles.rename(p.id, "Other");
+    String backedUp = disk.open(SettingsCatalog.PREFS_PROFILES).getAll().toString();
+    assertFalse(backedUp, backedUp.contains("content:"));
+    assertTrue(backedUp, backedUp.contains("export_options/skip_ocr"));
+    String excluded = disk.open(SettingsCatalog.PREFS_PROFILE_LOCATIONS).getAll().toString();
+    assertTrue(excluded, excluded.contains(RECEIPTS_FOLDER));
+    assertFalse(excluded, excluded.contains("skip_ocr"));
+  }
 
-    assertEquals(List.of("Other profile"), profiles.list().stream().map(row -> row.name).toList());
+  @Test
+  public void aRestoredBackupKeepsEveryProfileAndTheActiveOne() {
+    // why: with the profiles in the excluded database, a restore silently lost all but "Default".
+    booksActive();
+    disk.lose(SettingsCatalog.PREFS_LOCATIONS, SettingsCatalog.PREFS_PROFILE_LOCATIONS);
+    profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+
+    assertFalse(profiles.ensureActive("Default", null));
+
+    assertEquals("b", activeId());
+    assertEquals(List.of("Books", "Receipts"), names());
+    assertEquals(RECEIPTS.portable(), profiles.get("r").snapshot());
+  }
+
+  @Test
+  public void confirmSwitchesAndKeepsTheSettingsOfBoth() {
+    booksActive();
+    SettingsSnapshot edited = settings(false, "A5", BOOKS_FOLDER);
+
+    profiles.confirm(switchToReceipts(edited), RECEIPTS.settings(), "4.12");
+
+    assertEquals("r", activeId());
+    assertEquals(RECEIPTS, live());
+    assertEquals(edited, profiles.get("b").snapshot());
+    assertEquals(RECEIPTS, profiles.get("r").snapshot());
+  }
+
+  @Test
+  public void beingKilledDuringConfirmNeverMixesTwoProfiles() {
+    // why: a mix of two profiles in the live settings is saved into the one being left on the next
+    //      switch. Every write, before and after it reaches the disk, is a point to be killed at.
+    // catches: writing the active id before its settings, apply() where the order matters, a
+    //      missing note of the pending change.
+    SettingsSnapshot edited = settings(false, "A5", BOOKS_FOLDER);
+    Map<String, Integer> outcomes = new TreeMap<>();
+    int kill = 0;
+    for (boolean finished = false; !finished; kill++) {
+      disk.clear();
+      profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+      booksActive();
+      edited.apply(disk::open);
+      disk.flush();
+      disk.killAtWrite(kill);
+      try {
+        profiles.confirm(switchToReceipts(edited), RECEIPTS.settings(), null);
+        finished = true;
+      } catch (TestDisk.Killed expected) {
+        // The process is gone; only what reached the disk is left
+      }
+      disk.restart();
+      profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+      profiles.ensureActive("Default", null);
+
+      String at = "killed at write " + kill;
+      assertEquals(at, "b".equals(activeId()) ? edited : RECEIPTS, live());
+      assertEquals(at, List.of("Books", "Receipts"), names());
+      assertEquals(at, RECEIPTS, profiles.get("r").snapshot());
+      if ("r".equals(activeId())) assertEquals(at, edited, profiles.get("b").snapshot());
+      outcomes.merge(activeId(), 1, Integer::sum);
+    }
+    // Both outcomes were reached, so the kill points really span the change
+    assertEquals(outcomes.toString(), 2, outcomes.size());
+    assertTrue("only " + kill + " kill points", kill > 8);
+  }
+
+  @Test
+  public void beingKilledDuringDeleteNeverMixesTwoProfiles() {
+    // why: the replacement must be applied and active before the row goes; otherwise the deleted
+    //      profile's settings are saved into the replacement on the next switch.
+    // catches: removing the row first, or marking the replacement active without applying it.
+    Map<String, Integer> outcomes = new TreeMap<>();
+    for (int kill = 0; !outcomes.containsKey("finished"); kill++) {
+      disk.clear();
+      profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+      booksActive();
+      disk.killAtWrite(kill);
+      boolean finished = false;
+      try {
+        assertTrue(profiles.delete("b"));
+        finished = true;
+      } catch (TestDisk.Killed expected) {
+        // The process is gone; only what reached the disk is left
+      }
+      disk.restart();
+      profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+      profiles.ensureActive("Default", null);
+
+      String at = "killed at write " + kill;
+      assertNotNull(at, profiles.get(activeId()));
+      assertEquals(at, "b".equals(activeId()) ? BOOKS : RECEIPTS, live());
+      assertEquals(at, RECEIPTS, profiles.get("r").snapshot());
+      if (profiles.get("b") != null) assertEquals(at, BOOKS, profiles.get("b").snapshot());
+      if (finished) assertNull(at, profiles.get("b"));
+      outcomes.merge(finished ? "finished" : activeId() + names(), 1, Integer::sum);
+    }
+    assertEquals(
+        outcomes.toString(),
+        List.of("b[Books, Receipts]", "finished", "r[Books, Receipts]", "r[Receipts]"),
+        List.copyOf(outcomes.keySet()));
+  }
+
+  @Test
+  public void aFailedWriteChangesNothing() {
+    // why: commit() keeps the new values in memory when the disk write fails, so a rejected Confirm
+    //      or Delete would otherwise be half done for the rest of the session.
+    // catches: ignoring commit()'s result, or undoing only the write that failed.
+    int[] failures = {0, 0};
+    List<Runnable> operations =
+        List.of(
+            () -> profiles.confirm(switchToReceipts(BOOKS), RECEIPTS.settings(), null),
+            () -> profiles.delete("b"));
+    for (int operation = 0; operation < operations.size(); operation++) {
+      Runnable run = operations.get(operation);
+      for (int write = 0; ; write++) {
+        disk.clear();
+        profiles = new SettingsProfiles(disk::open, now::incrementAndGet);
+        booksActive();
+        Map<String, Map<String, ?>> before = disk.memory();
+        disk.failCommit(write);
+        boolean failed = false;
+        try {
+          run.run();
+        } catch (IllegalStateException expected) {
+          failed = true;
+        }
+        if (!failed) break;
+        failures[operation]++;
+        assertEquals("operation " + operation + ", write " + write, before, disk.memory());
+      }
+    }
+    // Confirm commits both profile files and the four settings files; Delete commits the profiles
+    // once more
+    assertEquals(6, failures[0]);
+    assertEquals(7, failures[1]);
+  }
+
+  @Test
+  public void deletingAnotherProfileLeavesTheLiveSettings() {
+    booksActive();
+
+    assertFalse(profiles.delete("r"));
+
+    assertEquals("b", activeId());
+    assertEquals(BOOKS, live());
+    assertEquals(List.of("Books"), names());
+    assertEquals(
+        java.util.Set.of("b"), disk.open(SettingsCatalog.PREFS_PROFILE_LOCATIONS).getAll().keySet());
+  }
+
+  @Test
+  public void theLastProfileCannotBeDeleted() {
+    booksActive();
+    profiles.delete("r");
+
+    assertThrows(IllegalStateException.class, () -> profiles.delete("b"));
+
+    assertEquals(List.of("Books"), names());
   }
 
   @Test
   public void damagedFirstReplacementLeavesTheActiveProfileUndeleted() {
     // catches: deleting the active row before validating the replacement.
-    MapSharedPreferences live = new MapSharedPreferences();
-    SettingsProfileEntity active = profiles.create("Books", snapshotWith(true), null);
-    SettingsProfileEntity damaged = profiles.create("Archive", snapshotWith(false), null);
-    damaged.json = "not-json";
-    SettingsProfiles.setActiveId(live, active.id);
+    booksActive();
+    disk.open(SettingsCatalog.PREFS_PROFILES).edit().putString("r.settings", "not-json").apply();
 
-    assertThrows(IllegalArgumentException.class, () -> profiles.delete(active.id, file -> live));
+    assertThrows(IllegalArgumentException.class, () -> profiles.delete("b"));
 
-    assertEquals(active.id, SettingsProfiles.activeId(live));
-    assertNotNull(repository.getById(active.id));
+    assertEquals("b", activeId());
+    assertEquals(BOOKS, live());
+    assertNotNull(profiles.get("b"));
+  }
+
+  @Test
+  public void theFirstUseMakesDefaultFromTheLiveSettings() {
+    BOOKS.apply(disk::open);
+
+    assertFalse(profiles.ensureActive("Default", null));
+
+    assertEquals(List.of("Default"), names());
+    assertEquals(BOOKS, profiles.get(activeId()).snapshot());
+    assertEquals(BOOKS, live());
+  }
+
+  @Test
+  public void aMissingActiveIdNeverMarksAProfileWithOtherSettingsActive() {
+    // why: "default" was marked active without applying it, so the next switch saved foreign
+    //      settings into it.
+    create("default", "Default", BOOKS);
+    RECEIPTS.apply(disk::open);
+    main().edit().putString(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, "gone").apply();
+
+    assertFalse(profiles.ensureActive("Default", null));
+
+    assertEquals("the live settings stay", RECEIPTS, live());
+    assertEquals(RECEIPTS, profiles.get(activeId()).snapshot());
+    assertEquals("Default keeps its own", BOOKS, profiles.get("default").snapshot());
+  }
+
+  @Test
+  public void aMissingActiveIdFindsTheProfileThatIsLive() {
+    create("a", "Archive", RECEIPTS);
+    create("b", "Books", BOOKS);
+    BOOKS.apply(disk::open);
+
+    assertFalse(profiles.ensureActive("Default", null));
+
+    assertEquals("b", activeId());
+    assertEquals(List.of("Archive", "Books"), names());
   }
 
   @Test
   public void activeIdIsADevicePreference() {
-    MapSharedPreferences prefs = new MapSharedPreferences();
-    assertNull(SettingsProfiles.activeId(prefs));
-
-    SettingsProfiles.setActiveId(prefs, "p1");
-
-    assertEquals("p1", SettingsProfiles.activeId(prefs));
-    assertNotNull(
-        SettingsCatalog.find(SettingsCatalog.PREFS_MAIN, SettingsCatalog.PREF_ACTIVE_PROFILE_ID));
+    assertNull(SettingsProfiles.activeId(new MapSharedPreferences()));
     assertEquals(
         SettingsCatalog.Scope.DEVICE,
         SettingsCatalog.find(SettingsCatalog.PREFS_MAIN, SettingsCatalog.PREF_ACTIVE_PROFILE_ID)

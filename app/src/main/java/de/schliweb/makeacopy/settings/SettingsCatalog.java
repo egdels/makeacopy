@@ -41,6 +41,12 @@ public final class SettingsCatalog {
   /** The id of the active settings profile, in {@link #PREFS_MAIN}. */
   public static final String PREF_ACTIVE_PROFILE_ID = "active_profile_id";
 
+  /** The saved settings profiles; backed up with the settings, see {@link SettingsProfiles}. */
+  public static final String PREFS_PROFILES = "settings_profiles";
+
+  /** The device-bound settings of the saved profiles; excluded from backups. */
+  public static final String PREFS_PROFILE_LOCATIONS = "settings_profile_locations";
+
   /** Sections of the options dialog, in display order. */
   public enum Group {
     SCAN,
@@ -75,8 +81,8 @@ public final class SettingsCatalog {
    * settings are stored by name and listed here with the name as a string.
    *
    * <p>A {@code deviceBound} setting is part of a profile but means nothing on another device: it
-   * is stored with the profile and switches with it, but is left out of an exported file and
-   * ignored on import.
+   * switches with the profile, but is stored apart from it so that it stays out of backups, and is
+   * left out of an exported file and ignored on import.
    */
   public record Setting(
       String prefsFile,

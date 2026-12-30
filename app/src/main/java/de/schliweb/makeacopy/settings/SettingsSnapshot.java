@@ -21,7 +21,6 @@ import com.google.gson.JsonParser;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -90,18 +89,36 @@ public final class SettingsSnapshot {
    * preference means removing the key). Settings of device scope are not touched.
    */
   public void apply(@NonNull Function<String, SharedPreferences> source) {
-    Map<String, SharedPreferences.Editor> editors = new LinkedHashMap<>();
+    write(settings(), source);
+  }
+
+  /** Writes {@code settings} to their preference files; a {@code null} value removes the key. */
+  public static void write(
+      @NonNull Map<SettingsCatalog.Setting, Object> settings,
+      @NonNull Function<String, SharedPreferences> source) {
+    byFile(settings)
+        .forEach((file, changes) -> PreferenceCommits.edit(source.apply(file), changes).apply());
+  }
+
+  /** The changes to each preference file, by key. */
+  static Map<String, Map<String, Object>> byFile(Map<SettingsCatalog.Setting, Object> settings) {
+    Map<String, Map<String, Object>> files = new LinkedHashMap<>();
+    settings.forEach(
+        (s, v) -> files.computeIfAbsent(s.prefsFile(), f -> new LinkedHashMap<>()).put(s.key(), v));
+    return files;
+  }
+
+  /**
+   * The value of every profile setting, in catalog order: the captured one, or the catalog default,
+   * which is {@code null} for a preference that is unset by default.
+   */
+  @NonNull
+  Map<SettingsCatalog.Setting, Object> settings() {
+    Map<SettingsCatalog.Setting, Object> all = new LinkedHashMap<>();
     for (SettingsCatalog.Setting s : SettingsCatalog.profileSettings()) {
-      SharedPreferences.Editor editor =
-          editors.computeIfAbsent(s.prefsFile(), f -> source.apply(f).edit());
-      Object v = values.getOrDefault(id(s), s.defaultValue());
-      if (v == null) {
-        editor.remove(s.key());
-      } else {
-        write(editor, s, v);
-      }
+      all.put(s, values.getOrDefault(id(s), s.defaultValue()));
     }
-    for (SharedPreferences.Editor editor : editors.values()) editor.apply();
+    return all;
   }
 
   /** The stored value of a setting; {@code null} when the snapshot leaves it at its default. */
@@ -128,6 +145,21 @@ public final class SettingsSnapshot {
       if (s.deviceBound()) kept.remove(id(s));
     }
     return new SettingsSnapshot(version, app, kept);
+  }
+
+  /** This snapshot with the device-bound values of {@code other} in place of its own. */
+  @NonNull
+  SettingsSnapshot withDeviceBoundFrom(@NonNull SettingsSnapshot other) {
+    Map<String, Object> merged = new LinkedHashMap<>(portable().values);
+    for (SettingsCatalog.Setting s : SettingsCatalog.profileSettings()) {
+      Object v = s.deviceBound() ? other.get(s) : null;
+      if (v != null) merged.put(id(s), v);
+    }
+    return new SettingsSnapshot(version, app, merged);
+  }
+
+  boolean hasDeviceBound() {
+    return portable().values.size() < values.size();
   }
 
   /** The file format version this snapshot was read from, or {@link #VERSION} when captured. */
@@ -186,11 +218,6 @@ public final class SettingsSnapshot {
     Map<String, Object> values = new LinkedHashMap<>();
     for (SettingsCatalog.Setting s : SettingsCatalog.profileSettings()) {
       JsonElement el = in.get(id(s));
-      if (el == null
-          && SettingsCatalog.PREFS_LOCATIONS.equals(s.prefsFile())
-          && "inbox_uri".equals(s.key())) {
-        el = in.get(SettingsCatalog.PREFS_MAIN + "/" + s.key());
-      }
       Object v = el != null ? parse(el, s.type()) : null;
       if (v != null) values.put(id(s), v);
     }
@@ -198,14 +225,15 @@ public final class SettingsSnapshot {
         intOr(root.get("version"), 1), stringOrNull(root.get("app")), values);
   }
 
+  /** Whether both stand for the same settings; a value left out equals its default. */
   @Override
   public boolean equals(Object o) {
-    return o instanceof SettingsSnapshot other && values.equals(other.values);
+    return o instanceof SettingsSnapshot other && settings().equals(other.settings());
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(values);
+    return settings().hashCode();
   }
 
   private static String id(SettingsCatalog.Setting s) {
@@ -225,15 +253,6 @@ public final class SettingsSnapshot {
     } catch (ClassCastException e) {
       // A leftover of another type under this key: treat it as unset
       return null;
-    }
-  }
-
-  private static void write(SharedPreferences.Editor editor, SettingsCatalog.Setting s, Object v) {
-    switch (s.type()) {
-      case BOOLEAN -> editor.putBoolean(s.key(), (Boolean) v);
-      case STRING -> editor.putString(s.key(), (String) v);
-      case INT -> editor.putInt(s.key(), (Integer) v);
-      case FLOAT -> editor.putFloat(s.key(), (Float) v);
     }
   }
 

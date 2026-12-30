@@ -35,281 +35,203 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import de.schliweb.makeacopy.HiltTestActivity;
 import de.schliweb.makeacopy.R;
-import de.schliweb.makeacopy.data.library.AppDatabase;
-import de.schliweb.makeacopy.data.library.SettingsProfileDao;
-import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
+import de.schliweb.makeacopy.settings.SettingsProfile;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+/**
+ * The options dialog with its profile row, on preference files of its own: the debug build shares
+ * the application id with the release, so the app's own files may be a user's.
+ */
 @RunWith(AndroidJUnit4.class)
 public class ProfileConfirmInstrumentedTest {
-  private static final String TRIGGER =
-      "fail_profile_confirm_" + UUID.randomUUID().toString().replace("-", "");
   private static final String SKIP_OCR = "skip_ocr";
   private static final String SKIP_CROPPING = "skip_cropping";
+  private static final String BOOKS = "id-books";
+  private static final String FORMS = "id-forms";
+  private static final String RECEIPTS = "id-receipts";
 
   private final Context context = ApplicationProvider.getApplicationContext();
-  private final AppDatabase database = AppDatabase.getInstance(context);
-  private final SettingsProfileDao dao = database.settingsProfileDao();
-  private final Map<SharedPreferences, Map<String, ?>> originalPreferences = new HashMap<>();
-
-  private SettingsProfileEntity books;
-  private SettingsProfileEntity forms;
-  private SettingsProfileEntity receipts;
-  private String originalJson;
-  private String seededId;
+  private final TestPreferences files = new TestPreferences(context);
+  private final SettingsProfiles profiles = new SettingsProfiles(files::open);
+  private Map<String, Object> ownSettings;
 
   @Before
   public void setUp() {
-    for (String file :
-        List.of(
-            SettingsCatalog.PREFS_MAIN,
-            SettingsCatalog.PREFS_CROP,
-            SettingsCatalog.PREFS_CLEANUP,
-            SettingsCatalog.PREFS_LOCATIONS)) {
-      SharedPreferences prefs = preferences(file);
-      originalPreferences.put(prefs, new HashMap<>(prefs.getAll()));
-    }
-    SettingsSnapshot.defaults().apply(this::preferences);
-    originalJson = SettingsSnapshot.defaults().toJson(null);
-    books = insert("Books", originalJson);
-    forms = insert("Forms", originalJson);
-    receipts =
-        insert(
-            "Receipts",
-            """
-            {"version":1,"settings":{"export_options/skip_ocr":true,
-                "export_options/skip_cropping":true}}
-            """);
-    SettingsProfiles.setActiveId(preferences(SettingsCatalog.PREFS_MAIN), books.id);
-    database
-        .getOpenHelper()
-        .getWritableDatabase()
-        .execSQL(
-            "CREATE TRIGGER "
-                + TRIGGER
-                + " BEFORE UPDATE ON settings_profiles WHEN NEW.id = '"
-                + forms.id
-                + "' BEGIN SELECT RAISE(ABORT, 'forced second profile save failure'); END");
+    ownSettings = settingsOfTheApp();
+    HiltTestActivity.preferences = files::open;
+    SettingsSnapshot.defaults().apply(files::open);
+    store(BOOKS, "Books", SettingsSnapshot.defaults());
+    store(FORMS, "Forms", SettingsSnapshot.defaults());
+    store(RECEIPTS, "Receipts", snapshot(true, true));
+    main().edit().putString(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, BOOKS).commit();
   }
 
   @After
   public void tearDown() {
-    dropFailureTrigger();
-    String[] ids = {
-      books == null ? null : books.id,
-      forms == null ? null : forms.id,
-      receipts == null ? null : receipts.id,
-      seededId
-    };
-    for (String id : ids) {
-      if (id != null) {
-        database
-            .getOpenHelper()
-            .getWritableDatabase()
-            .execSQL("DELETE FROM settings_profiles WHERE id = ?", new Object[] {id});
-      }
-    }
-    originalPreferences.forEach(ProfileConfirmInstrumentedTest::restore);
+    HiltTestActivity.preferences = null;
+    files.delete();
+    assertEquals("the app's own settings were touched", ownSettings, settingsOfTheApp());
   }
 
   @Test
-  public void secondSaveFailureRollsBackBothEditsAndLeavesTheDraftForRetry() {
-    // catches: Confirm saves the first profile independently, or dismisses the sheet on failure.
-    // reaches: a Room trigger aborts the second of two edited profiles during Confirm.
-    try (ActivityScenario<HiltTestActivity> scenario =
-        ActivityScenario.launch(HiltTestActivity.class)) {
-      showOptions(scenario);
-      awaitLabel(scenario, books.name);
-
+  public void aFailedSaveChangesNothingAndLeavesTheDraftForRetry() {
+    // catches: Confirm saves one profile or switches although the write failed, or dismisses the
+    // sheet on failure.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
-      stageEditAndSwitchTo(scenario, forms.name);
+      choose(scenario, "Forms");
       onView(withId(R.id.dialog_checkbox_skip_cropping)).inRoot(isDialog()).perform(click());
-      stageEditAndSwitchTo(scenario, receipts.name);
+      choose(scenario, "Receipts");
 
+      AtomicInteger rejected = new AtomicInteger();
+      files.onCommit(
+          SettingsCatalog.PREFS_PROFILES,
+          () -> {
+            rejected.incrementAndGet();
+            return false;
+          });
       confirm();
-      awaitConfirmResult(scenario);
-      assertEquals("the first edit must roll back", originalJson, dao.getById(books.id).json);
-      assertEquals("the rejected edit must roll back", originalJson, dao.getById(forms.id).json);
-      assertEquals(books.id, activeProfile());
-      assertFalse(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_OCR, false));
-      assertFalse(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_CROPPING, false));
-      awaitLabel(scenario, receipts.name);
+      await().atMost(Duration.ofSeconds(5)).until(() -> rejected.get() == 1);
+      awaitConfirmEnabled();
+      assertEquals(SettingsSnapshot.defaults(), stored(BOOKS));
+      assertEquals(SettingsSnapshot.defaults(), stored(FORMS));
+      assertEquals(BOOKS, activeProfile());
+      assertLive(false, false);
+      awaitLabel(scenario, "Receipts");
 
-      dropFailureTrigger();
+      files.onCommit(SettingsCatalog.PREFS_PROFILES, () -> true);
       confirm();
-      await()
-          .atMost(Duration.ofSeconds(5))
-          .untilAsserted(() -> assertEquals(receipts.id, activeProfile()));
+      awaitActive(RECEIPTS);
 
-      // The same pending edits reach Room on retry without changing either draft again.
-      assertEquals(true, daoSnapshot(books).values().get("export_options/skip_ocr"));
-      assertEquals(false, daoSnapshot(books).values().get("export_options/skip_cropping"));
-      assertEquals(false, daoSnapshot(forms).values().get("export_options/skip_ocr"));
-      assertEquals(true, daoSnapshot(forms).values().get("export_options/skip_cropping"));
-      // Recreating the Activity verifies the dialog reads the new selection when reopened.
-      scenario.recreate();
+      // The same pending edits are saved on retry without changing either draft again
+      assertEquals(snapshot(true, false), stored(BOOKS));
+      assertEquals(snapshot(false, true), stored(FORMS));
+      assertLive(true, true);
+      awaitClosed(scenario);
       showOptions(scenario);
-      awaitLabel(scenario, receipts.name);
-      assertTrue(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_OCR, false));
-      assertTrue(preferences(SettingsCatalog.PREFS_MAIN).getBoolean(SKIP_CROPPING, false));
+      awaitLabel(scenario, "Receipts");
     }
   }
 
   @Test
-  public void blockedRoomSaveLeavesUiResponsiveAndCompletesAfterRecreation() throws Exception {
-    // catches: Waiting on Room in Confirm, or delivering through a retired dialog after recreation.
-    // reaches: A Room transaction holds the write lock until after Activity recreation.
-    try (ActivityScenario<HiltTestActivity> scenario =
-        ActivityScenario.launch(HiltTestActivity.class)) {
+  public void aBlockedSaveLeavesTheUiResponsiveAndCompletesAfterRecreation() {
+    // catches: waiting for the disk in Confirm, or delivering through a retired dialog after
+    // recreation.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       AtomicInteger results = new AtomicInteger();
       listenForCameraResult(scenario, results);
-      showOptions(scenario);
-      awaitLabel(scenario, books.name);
-      onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
-      onView(withText(receipts.name)).inRoot(isPlatformPopup()).perform(click());
-      awaitLabel(scenario, receipts.name);
+      choose(scenario, "Receipts");
 
-      CountDownLatch roomLocked = new CountDownLatch(1);
-      CountDownLatch releaseRoom = new CountDownLatch(1);
-      CompletableFuture<Void> blocker =
-          CompletableFuture.runAsync(
-              () ->
-                  database.runInTransaction(
-                      () -> {
-                        roomLocked.countDown();
-                        waitFor(releaseRoom);
-                      }));
+      CountDownLatch reached = new CountDownLatch(1);
+      CountDownLatch release = new CountDownLatch(1);
+      files.onCommit(
+          SettingsCatalog.PREFS_PROFILES,
+          () -> {
+            reached.countDown();
+            waitFor(release);
+            return true;
+          });
       try {
-        waitFor(roomLocked);
         confirm();
+        waitFor(reached);
         onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(not(isEnabled())));
-        assertEquals(books.id, activeProfile());
+        assertEquals(BOOKS, activeProfile());
         assertEquals(0, results.get());
 
         scenario.recreate();
         listenForCameraResult(scenario, results);
-        awaitLabel(scenario, receipts.name);
+        awaitLabel(scenario, "Receipts");
         onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(not(isEnabled())));
-        assertEquals(books.id, activeProfile());
+        assertEquals(BOOKS, activeProfile());
         assertEquals(0, results.get());
       } finally {
-        releaseRoom.countDown();
-        blocker.get(10, TimeUnit.SECONDS);
+        release.countDown();
       }
       await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertEquals(1, results.get()));
-      assertEquals(receipts.id, activeProfile());
-      await()
-          .atMost(Duration.ofSeconds(5))
-          .untilAsserted(
-              () ->
-                  scenario.onActivity(
-                      activity ->
-                          assertFalse(
-                              OptionsDialogFragment.isShowingFor(
-                                  activity.getSupportFragmentManager(),
-                                  OptionsDialogFragment.Section.SCAN))));
+      assertEquals(RECEIPTS, activeProfile());
+      awaitClosed(scenario);
       assertEquals(1, results.get());
     }
   }
 
   @Test
-  public void openingOptionsRepairsMissingActiveIdWithoutChangingExistingSettings() {
-    // catches: opening the sheet leaves a dangling ID, or creates a duplicate on reopening.
-    SharedPreferences live = preferences(SettingsCatalog.PREFS_MAIN);
-    live.edit().putBoolean(SKIP_OCR, true).apply();
-    List<SettingsProfileEntity> existing = dao.getAll();
-    SettingsProfiles.setActiveId(live, "missing-profile");
-    try (ActivityScenario<HiltTestActivity> scenario =
-        ActivityScenario.launch(HiltTestActivity.class)) {
-      showOptions(scenario);
-      String label = context.getString(R.string.settings_profile_default);
-      awaitLabel(scenario, label);
+  public void openingOptionsRepairsAMissingActiveIdWithoutChangingSettings() {
+    // catches: opening the sheet leaves a dangling id, marks a profile with other settings active,
+    // or creates a duplicate on reopening.
+    snapshot(false, true).apply(files::open);
+    main().edit().putString(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, "missing").commit();
+    String label = context.getString(R.string.settings_profile_default);
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions(label)) {
       String active = activeProfile();
-      SettingsProfileEntity row = dao.getById(active);
-      assertNotNull(row);
-      SettingsProfileEntity previous =
-          existing.stream().filter(profile -> profile.id.equals(active)).findFirst().orElse(null);
-      seededId = previous == null ? active : null;
-      Object expectedSkipOcr =
-          previous == null
-              ? true
-              : SettingsProfiles.snapshotOf(previous).values().get("export_options/skip_ocr");
-      assertEquals(expectedSkipOcr, SettingsProfiles.snapshotOf(row).values().get("export_options/skip_ocr"));
-      assertTrue(live.getBoolean(SKIP_OCR, false));
+      assertEquals(snapshot(false, true), stored(active));
+      assertLive(false, true);
       scenario.recreate();
       awaitLabel(scenario, label);
       assertEquals(active, activeProfile());
-      assertEquals(existing.size() + (previous == null ? 1 : 0), dao.getAll().size());
+      assertEquals(List.of("Books", label, "Forms", "Receipts"), names());
     }
   }
 
   @Test
-  public void deletingActiveAppliesFirstRemainingProfile() {
-    // catches: deleting the active row leaves its old settings or selects the wrong replacement.
-    SharedPreferences live = preferences(SettingsCatalog.PREFS_MAIN);
-    live.edit().putBoolean(SKIP_OCR, true).putBoolean(SKIP_CROPPING, true).apply();
-    SettingsProfileEntity replacement =
-        dao.getAll().stream().filter(profile -> !profile.id.equals(books.id)).findFirst().orElseThrow();
-    SettingsSnapshot expected = SettingsProfiles.snapshotOf(replacement);
-    try (ActivityScenario<HiltTestActivity> scenario =
-        ActivityScenario.launch(HiltTestActivity.class)) {
+  public void deletingTheActiveProfileAppliesTheFirstRemainingOne() {
+    // catches: deleting the active profile leaves its settings or selects the wrong replacement.
+    snapshot(true, true).apply(files::open);
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       AtomicInteger results = new AtomicInteger();
       listenForCameraResult(scenario, results);
-      showOptions(scenario);
-      awaitLabel(scenario, books.name);
-      onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
-      onView(withText(R.string.settings_profile_delete)).inRoot(isPlatformPopup()).perform(click());
+      menu(R.string.settings_profile_delete);
       onView(withText(R.string.delete)).inRoot(isDialog()).perform(click());
       await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertEquals(1, results.get()));
-      assertEquals(replacement.id, activeProfile());
-      assertNull(dao.getById(books.id));
-      assertEquals(expected.values().getOrDefault("export_options/skip_ocr", false),
-          live.getBoolean(SKIP_OCR, false));
-      assertEquals(expected.values().getOrDefault("export_options/skip_cropping", false),
-          live.getBoolean(SKIP_CROPPING, false));
+      assertEquals(FORMS, activeProfile());
+      assertNull(profiles.get(BOOKS));
+      assertLive(false, false);
+      awaitClosed(scenario);
       showOptions(scenario);
-      awaitLabel(scenario, replacement.name);
+      awaitLabel(scenario, "Forms");
     }
   }
 
   @Test
-  public void deletingPreviewRestoresThePreviousDraftWithoutChangingLiveSettings() {
+  public void deletingAPreviewRestoresThePreviousDraftWithoutChangingLiveSettings() {
     // catches: deleting a preview applies its settings or discards the previous staged edits.
-    SharedPreferences live = preferences(SettingsCatalog.PREFS_MAIN);
-    try (ActivityScenario<HiltTestActivity> scenario =
-        ActivityScenario.launch(HiltTestActivity.class)) {
-      showOptions(scenario);
-      awaitLabel(scenario, books.name);
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
       onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
-      stageEditAndSwitchTo(scenario, receipts.name);
-      onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
-      onView(withText(R.string.settings_profile_delete)).inRoot(isPlatformPopup()).perform(click());
+      choose(scenario, "Receipts");
+      menu(R.string.settings_profile_delete);
       onView(withText(R.string.delete)).inRoot(isDialog()).perform(click());
-      awaitLabel(scenario, books.name);
-      assertNull(dao.getById(receipts.id));
-      assertEquals(books.id, activeProfile());
-      assertFalse(live.getBoolean(SKIP_OCR, false));
-      assertFalse(live.getBoolean(SKIP_CROPPING, false));
+      awaitLabel(scenario, "Books");
+      assertNull(profiles.get(RECEIPTS));
+      assertEquals(BOOKS, activeProfile());
+      assertLive(false, false);
       onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).check(matches(isChecked()));
     }
+  }
+
+  // ---- the dialog ----
+
+  private ActivityScenario<HiltTestActivity> openOptions(String expectedLabel) {
+    ActivityScenario<HiltTestActivity> scenario = ActivityScenario.launch(HiltTestActivity.class);
+    showOptions(scenario);
+    awaitLabel(scenario, expectedLabel);
+    return scenario;
+  }
+
+  private static void showOptions(ActivityScenario<HiltTestActivity> scenario) {
+    scenario.onActivity(
+        activity -> OptionsDialogFragment.show(activity.getSupportFragmentManager()));
   }
 
   private static void listenForCameraResult(
@@ -324,53 +246,26 @@ public class ProfileConfirmInstrumentedTest {
                     (request, bundle) -> results.incrementAndGet()));
   }
 
-  private static void waitFor(CountDownLatch latch) {
-    try {
-      assertTrue("waiting for the Room test gate", latch.await(10, TimeUnit.SECONDS));
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new AssertionError(e);
-    }
+  /** Picks an entry of the profile menu. */
+  private static void menu(int entry) {
+    onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
+    onView(withText(entry)).inRoot(isPlatformPopup()).perform(click());
   }
 
-  private static void showOptions(ActivityScenario<HiltTestActivity> scenario) {
-    scenario.onActivity(
-        activity -> OptionsDialogFragment.show(activity.getSupportFragmentManager()));
-  }
-
-  private static void awaitConfirmResult(ActivityScenario<HiltTestActivity> scenario) {
-    await()
-        .atMost(Duration.ofSeconds(5))
-        .untilAsserted(
-            () -> {
-              AtomicBoolean showing = new AtomicBoolean();
-              scenario.onActivity(
-                  activity ->
-                      showing.set(
-                          activity.getSupportFragmentManager().getFragments().stream()
-                              .filter(OptionsDialogFragment.class::isInstance)
-                              .map(OptionsDialogFragment.class::cast)
-                              .map(OptionsDialogFragment::getDialog)
-                              .filter(Objects::nonNull)
-                              .anyMatch(Dialog::isShowing)));
-              // The broken path dismisses. A failed save on the fixed path restores Confirm.
-              if (showing.get()) {
-                onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(isEnabled()));
-              }
-            });
-  }
-
-  private static void stageEditAndSwitchTo(
-      ActivityScenario<HiltTestActivity> scenario, String name) {
+  private static void choose(ActivityScenario<HiltTestActivity> scenario, String name) {
     onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
     onView(withText(name)).inRoot(isPlatformPopup()).perform(click());
     awaitLabel(scenario, name);
   }
 
-  private static Dialog optionsDialog(HiltTestActivity activity) {
+  private static void confirm() {
+    onView(withText(R.string.confirm)).inRoot(isDialog()).perform(click());
+  }
+
+  private static OptionsDialogFragment options(HiltTestActivity activity) {
     for (androidx.fragment.app.Fragment fragment :
         activity.getSupportFragmentManager().getFragments()) {
-      if (fragment instanceof OptionsDialogFragment options) return options.getDialog();
+      if (fragment instanceof OptionsDialogFragment options) return options;
     }
     return null;
   }
@@ -382,54 +277,95 @@ public class ProfileConfirmInstrumentedTest {
             () ->
                 scenario.onActivity(
                     activity -> {
-                      Dialog dialog = optionsDialog(activity);
-                      assertNotNull("options dialog", dialog);
+                      OptionsDialogFragment options = options(activity);
+                      assertNotNull("options dialog", options);
+                      Dialog dialog = options.getDialog();
+                      assertNotNull("options sheet", dialog);
                       TextView label = dialog.findViewById(R.id.text_profile_value);
-                      assertNotNull("profile label", label);
                       assertEquals(name, label.getText().toString());
                     }));
   }
 
-  private static void confirm() {
-    onView(withText(R.string.confirm)).inRoot(isDialog()).perform(click());
+  private static void awaitClosed(ActivityScenario<HiltTestActivity> scenario) {
+    await()
+        .atMost(Duration.ofSeconds(5))
+        .untilAsserted(() -> scenario.onActivity(activity -> assertNull(options(activity))));
+  }
+
+  private static void awaitConfirmEnabled() {
+    await()
+        .atMost(Duration.ofSeconds(5))
+        .untilAsserted(
+            () ->
+                onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(isEnabled())));
+  }
+
+  private static void waitFor(CountDownLatch latch) {
+    try {
+      assertTrue("waiting for the test gate", latch.await(10, TimeUnit.SECONDS));
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(e);
+    }
+  }
+
+  // ---- the stored settings ----
+
+  private static SettingsSnapshot snapshot(boolean skipOcr, boolean skipCropping) {
+    return SettingsSnapshot.fromJson(
+        "{\"settings\":{\"export_options/skip_ocr\":"
+            + skipOcr
+            + ",\"export_options/skip_cropping\":"
+            + skipCropping
+            + "}}");
+  }
+
+  private void store(String id, String name, SettingsSnapshot settings) {
+    profiles.confirm(
+        new SettingsProfiles.Edits(null, Map.of(id, settings), Map.of(id, name)), Map.of(), null);
+  }
+
+  private SettingsSnapshot stored(String id) {
+    SettingsProfile profile = profiles.get(id);
+    assertNotNull("no profile " + id, profile);
+    return profile.snapshot();
+  }
+
+  private List<String> names() {
+    return profiles.list().stream().map(SettingsProfile::name).toList();
+  }
+
+  private SharedPreferences main() {
+    return files.open(SettingsCatalog.PREFS_MAIN);
   }
 
   private String activeProfile() {
-    return SettingsProfiles.activeId(preferences(SettingsCatalog.PREFS_MAIN));
+    return SettingsProfiles.activeId(main());
   }
 
-  private SettingsSnapshot daoSnapshot(SettingsProfileEntity profile) {
-    return SettingsSnapshot.fromJson(dao.getById(profile.id).json);
+  private void awaitActive(String id) {
+    await()
+        .atMost(Duration.ofSeconds(5))
+        .untilAsserted(() -> assertEquals(id, activeProfile()));
   }
 
-  private SettingsProfileEntity insert(String name, String json) {
-    String id = UUID.randomUUID().toString();
-    SettingsProfileEntity profile =
-        new SettingsProfileEntity(id, name + " " + id.substring(0, 8), json, 0, 0);
-    dao.insert(profile);
-    return profile;
+  private void assertLive(boolean skipOcr, boolean skipCropping) {
+    assertEquals(SKIP_OCR, skipOcr, main().getBoolean(SKIP_OCR, false));
+    assertEquals(SKIP_CROPPING, skipCropping, main().getBoolean(SKIP_CROPPING, false));
   }
 
-  private SharedPreferences preferences(String file) {
-    return context.getSharedPreferences(file, Context.MODE_PRIVATE);
-  }
-
-  private void dropFailureTrigger() {
-    database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER IF EXISTS " + TRIGGER);
-  }
-
-  @SuppressWarnings("unchecked")
-  private static void restore(SharedPreferences prefs, Map<String, ?> values) {
-    SharedPreferences.Editor editor = prefs.edit().clear();
-    values.forEach(
-        (key, value) -> {
-          if (value instanceof Boolean b) editor.putBoolean(key, b);
-          else if (value instanceof Float f) editor.putFloat(key, f);
-          else if (value instanceof Integer i) editor.putInt(key, i);
-          else if (value instanceof Long l) editor.putLong(key, l);
-          else if (value instanceof String s) editor.putString(key, s);
-          else if (value instanceof Set<?> s) editor.putStringSet(key, (Set<String>) s);
-        });
-    editor.commit();
+  /** The catalogued settings and the profiles in the app's own files. */
+  private Map<String, Object> settingsOfTheApp() {
+    Map<String, Object> all = new HashMap<>();
+    for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
+      Object value =
+          context.getSharedPreferences(s.prefsFile(), Context.MODE_PRIVATE).getAll().get(s.key());
+      all.put(s.prefsFile() + "/" + s.key(), value);
+    }
+    for (String file :
+        List.of(SettingsCatalog.PREFS_PROFILES, SettingsCatalog.PREFS_PROFILE_LOCATIONS)) {
+      all.put(file, new HashMap<>(context.getSharedPreferences(file, 0).getAll()));
+    }
+    return all;
   }
 }

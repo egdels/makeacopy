@@ -146,6 +146,8 @@ public class SettingsCatalogTest {
     known.add(SettingsCatalog.PREFS_CLEANUP);
     known.add(SettingsCatalog.PREFS_LANGUAGE);
     known.add(SettingsCatalog.PREFS_LOCATIONS);
+    known.add(SettingsCatalog.PREFS_PROFILES);
+    known.add(SettingsCatalog.PREFS_PROFILE_LOCATIONS);
     known.addAll(NOT_A_PREFERENCE);
 
     Set<String> unknown = new TreeSet<>();

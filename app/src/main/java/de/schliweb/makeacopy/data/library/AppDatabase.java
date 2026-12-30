@@ -42,10 +42,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
       CollectionEntity.class,
       ScanCollectionCrossRef.class,
       ScanPageTextEntity.class,
-      ScanSearchStateEntity.class,
-      SettingsProfileEntity.class
+      ScanSearchStateEntity.class
     },
-    version = 3,
+    version = 2,
     exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
   private static final String TAG = "AppDatabase";
@@ -106,22 +105,6 @@ public abstract class AppDatabase extends RoomDatabase {
               Log.e(TAG, "Failed to initialize FTS during migration (non-critical)", t);
             }
           }
-        }
-      };
-
-  /** Adds the named settings profiles; existing tables are untouched. */
-  public static final Migration MIGRATION_2_3 =
-      new Migration(2, 3) {
-        @Override
-        public void migrate(@NonNull SupportSQLiteDatabase database) {
-          database.execSQL(
-              "CREATE TABLE IF NOT EXISTS settings_profiles ("
-                  + "id TEXT NOT NULL, "
-                  + "name TEXT NOT NULL, "
-                  + "json TEXT NOT NULL, "
-                  + "createdAt INTEGER NOT NULL, "
-                  + "updatedAt INTEGER NOT NULL, "
-                  + "PRIMARY KEY(id))");
         }
       };
 
@@ -329,8 +312,6 @@ public abstract class AppDatabase extends RoomDatabase {
 
   public abstract ScanPageTextDao scanPageTextDao();
 
-  public abstract SettingsProfileDao settingsProfileDao();
-
   /**
    * Retrieves the singleton instance of the AppDatabase. If the instance is not yet created, it
    * initializes a new AppDatabase using the Room database builder. This method ensures thread-safe
@@ -349,7 +330,7 @@ public abstract class AppDatabase extends RoomDatabase {
                       context.getApplicationContext(), AppDatabase.class, "scan_library.db")
                   .fallbackToDestructiveMigration(false) // safe for MVP; will be replaced with
                   // proper migrations later
-                  .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                  .addMigrations(MIGRATION_1_2)
                   .addCallback(CREATE_FTS_CALLBACK)
                   .build();
         }

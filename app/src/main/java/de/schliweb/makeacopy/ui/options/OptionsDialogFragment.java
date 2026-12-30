@@ -33,9 +33,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import dagger.hilt.android.AndroidEntryPoint;
 import de.schliweb.makeacopy.BuildConfig;
 import de.schliweb.makeacopy.R;
-import de.schliweb.makeacopy.data.library.SettingsProfileEntity;
-import de.schliweb.makeacopy.data.library.SettingsProfileRepository;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
+import de.schliweb.makeacopy.settings.SettingsProfile;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
 import de.schliweb.makeacopy.ui.DocumentActivity;
@@ -49,7 +48,6 @@ import de.schliweb.makeacopy.utils.ui.ScreenProtection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import javax.inject.Inject;
 
 /**
  * The options dialog of the camera screen, which is the start of the workflow and therefore the one
@@ -93,8 +91,6 @@ public class OptionsDialogFragment extends DialogFragment {
     LIBRARY,
     APP
   }
-
-  @Inject SettingsProfileRepository profileRepository;
 
   private ActivityResultLauncher<android.net.Uri> inboxFolderLauncher;
   @Nullable private ExportOptionsPanel exportPanel;
@@ -656,7 +652,7 @@ public class OptionsDialogFragment extends DialogFragment {
             // Only the camera screen may switch: it is the step the profile's Scan and Camera
             // settings belong to
             requestedSection() == Section.SCAN,
-            new SettingsProfiles(profileRepository),
+            SettingsProfiles.of(ctx),
             confirm.executor,
             BuildConfig.VERSION_NAME,
             new ProfilePicker.Host() {
@@ -683,10 +679,9 @@ public class OptionsDialogFragment extends DialogFragment {
               }
 
               @Override
-              public void deleteProfile(SettingsProfileEntity profile) {
+              public void deleteProfile(SettingsProfile profile) {
                 setSaving(true);
-                confirm.delete(
-                    profile, new SettingsProfiles(profileRepository), ctx.getApplicationContext());
+                confirm.delete(profile, SettingsProfiles.of(ctx));
               }
             },
             confirm.profiles);
@@ -810,10 +805,10 @@ public class OptionsDialogFragment extends DialogFragment {
     if (confirm.isPending()) return;
 
     Context context = requireContext();
-    ProfilePicker.Changes changes =
+    SettingsProfiles.Edits changes =
         profilePicker != null
             ? profilePicker.changesToConfirm()
-            : new ProfilePicker.Changes(null, Map.of());
+            : new SettingsProfiles.Edits(null, Map.of(), Map.of());
     ProfilePreviewContext scratch = new ProfilePreviewContext(bindContext, null);
     SharedPreferences preferences = mainPreferences(scratch);
     writeOwnControls(preferences.edit()).apply();
@@ -830,8 +825,8 @@ public class OptionsDialogFragment extends DialogFragment {
             exportResult,
             BackgroundOcr.language(context),
             ocrChoice.language() != null),
-        new SettingsProfiles(profileRepository),
-        context.getApplicationContext());
+        SettingsProfiles.of(context),
+        file -> context.getSharedPreferences(file, Context.MODE_PRIVATE));
   }
 
   private static Bundle cameraResult(SharedPreferences preferences) {
@@ -903,7 +898,7 @@ public class OptionsDialogFragment extends DialogFragment {
       Log.w(FRAGMENT_TAG, "Could not delete profile", result.error());
       Toast.makeText(
               requireContext(),
-              getString(R.string.settings_profile_error_delete, result.profile().name),
+              getString(R.string.settings_profile_error_delete, result.profile().name()),
               Toast.LENGTH_LONG)
           .show();
     } else if (result.activated()) {
@@ -915,7 +910,7 @@ public class OptionsDialogFragment extends DialogFragment {
           true);
     } else {
       setSaving(false);
-      if (profilePicker != null) profilePicker.deleted(result.profile().id);
+      if (profilePicker != null) profilePicker.deleted(result.profile().id());
     }
   }
 

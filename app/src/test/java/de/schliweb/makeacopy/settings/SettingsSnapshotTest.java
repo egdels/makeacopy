@@ -11,6 +11,7 @@ package de.schliweb.makeacopy.settings;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -214,15 +215,13 @@ public class SettingsSnapshotTest {
   }
 
   @Test
-  public void aStoredProfileFromBeforeTheInboxMoveStillRestoresTheFolder() {
-    // Existing Room rows can use the old preference-file prefix.
-    String stored =
-        "{\"version\":1,\"settings\":{\"export_options/inbox_uri\":\"content://tree/x\"}}";
+  public void aValueLeftOutEqualsItsDefault() {
+    // why: a profile is compared with the live settings, where applying it wrote every default.
+    main().edit().putBoolean("paddle_best_ocr", true).putBoolean("skip_ocr", false).apply();
+    assertEquals(SettingsSnapshot.defaults(), SettingsSnapshot.capture(this::source));
 
-    SettingsSnapshot.fromJson(stored).apply(this::source);
-
-    assertEquals("content://tree/x", locations().getString("inbox_uri", null));
-    assertFalse(main().contains("inbox_uri"));
+    main().edit().putBoolean("paddle_best_ocr", false).apply();
+    assertNotEquals(SettingsSnapshot.defaults(), SettingsSnapshot.capture(this::source));
   }
 
   @Test
@@ -240,7 +239,7 @@ public class SettingsSnapshotTest {
   public void importingIgnoresTheInboxFolder() {
     String json =
         "{\"version\":1,\"settings\":{"
-            + "\"export_options/inbox_uri\":\"content://tree/other-device\","
+            + "\"export_locations/inbox_uri\":\"content://tree/other-device\","
             + "\"export_options/inbox_enabled\":true}}";
     locations().edit().putString("inbox_uri", "content://tree/x").apply();
 
