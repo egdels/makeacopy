@@ -10,6 +10,7 @@
 package de.schliweb.makeacopy.settings;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -87,8 +88,72 @@ public class SettingsCatalogTest {
   }
 
   @Test
+  public void deviceSettingsAreTheOnesTiedToThisDevice() {
+    // why: a setting in the wrong scope changes with a switch of profile, or fails to.
+    Set<String> device = new TreeSet<>();
+    for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
+      if (s.scope() == SettingsCatalog.Scope.DEVICE) device.add(s.prefsFile() + "/" + s.key());
+    }
+    assertEquals(
+        new TreeSet<>(
+            Set.of(
+                "export_options/accessibility_mode",
+                "export_options/active_profile_id",
+                // Retention applies to the whole library, not to the scans of one profile
+                "cache_cleanup_prefs/completed_scans_cleanup_policy",
+                "cache_cleanup_prefs/completed_scans_max_age_days",
+                "cache_cleanup_prefs/completed_scans_max_count",
+                "cache_cleanup_prefs/completed_scans_max_storage_mb",
+                // The "Don't ask again" answer
+                "export_options/low_light_prompt_enabled",
+                "export_options/protect_screen_content",
+                "app_language/tag")),
+        device);
+  }
+
+  @Test
+  public void theInboxFolderIsTheOnlyDeviceBoundSetting() {
+    // why: a device-bound setting is left out of backups, so a restore would lose it.
+    Set<String> bound = new TreeSet<>();
+    for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
+      if (s.deviceBound()) bound.add(s.prefsFile() + "/" + s.key());
+    }
+    assertEquals(Set.of("export_locations/inbox_uri"), bound);
+    assertEquals(
+        SettingsCatalog.Scope.PROFILE,
+        SettingsCatalog.find(SettingsCatalog.PREFS_LOCATIONS, "inbox_uri").scope());
+  }
+
+  @Test
+  public void aDeviceSettingCannotBeDeviceBound() {
+    // why: no profile stores a device setting, so the mark would silently do nothing.
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new SettingsCatalog.Setting(
+                SettingsCatalog.PREFS_MAIN,
+                "x",
+                SettingsCatalog.Type.BOOLEAN,
+                false,
+                SettingsCatalog.Group.APP,
+                SettingsCatalog.Scope.DEVICE,
+                true));
+  }
+
+  @Test
+  public void profileSettingsAreAllTheOthers() {
+    // why: a setting left out here is never saved with a profile.
+    int device = 0;
+    for (SettingsCatalog.Setting s : SettingsCatalog.ALL) {
+      if (s.scope() == SettingsCatalog.Scope.DEVICE) device++;
+    }
+    assertEquals(SettingsCatalog.ALL.size() - device, SettingsCatalog.profileSettings().size());
+  }
+
+  @Test
   public void everyPreferenceKeyInTheSourcesIsCatalogued() throws IOException {
     Map<String, String> found = preferenceKeysInSources();
+    assertTrue("catalog scan missed the known skip_ocr preference", found.containsKey("skip_ocr"));
     Set<String> known = new HashSet<>(SettingsCatalog.TRANSIENT_KEYS);
     for (SettingsCatalog.Setting s : SettingsCatalog.ALL) known.add(s.key());
     known.add(SettingsCatalog.PREFS_MAIN);
@@ -96,12 +161,15 @@ public class SettingsCatalogTest {
     known.add(SettingsCatalog.PREFS_CLEANUP);
     known.add(SettingsCatalog.PREFS_LANGUAGE);
     known.add(SettingsCatalog.PREFS_LOCATIONS);
+    known.add(SettingsCatalog.PREFS_PROFILES);
+    known.add(SettingsCatalog.PREFS_PROFILE_LOCATIONS);
     known.addAll(NOT_A_PREFERENCE);
 
     Set<String> unknown = new TreeSet<>();
     for (Map.Entry<String, String> e : found.entrySet()) {
       if (!known.contains(e.getKey())) unknown.add(e.getKey() + " (" + e.getValue() + ")");
     }
+    // tq: allow absence-no-control The scan above must find the existing skip_ocr key.
     assertTrue(
         "Preference keys missing from SettingsCatalog.ALL or TRANSIENT_KEYS: " + unknown,
         unknown.isEmpty());

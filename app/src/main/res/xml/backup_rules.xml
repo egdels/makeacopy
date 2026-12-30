@@ -11,4 +11,5 @@
     <exclude domain="external" path="."/>
     <exclude domain="sharedpref" path="session_ids.xml"/>
     <exclude domain="sharedpref" path="export_locations.xml"/>
+    <exclude domain="sharedpref" path="settings_profile_locations.xml"/>
 </full-backup-content>

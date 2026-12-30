@@ -34,7 +34,12 @@ public class BackupRulesTest {
           "database:.",
           "external:.",
           "sharedpref:session_ids.xml",
-          "sharedpref:export_locations.xml");
+          "sharedpref:export_locations.xml",
+          "sharedpref:settings_profile_locations.xml");
+
+  /** The settings, the saved profiles and which of them is active: useless without each other. */
+  private static final List<String> BACKED_UP_TOGETHER =
+      List.of("sharedpref:export_options.xml", "sharedpref:settings_profiles.xml");
 
   /** Folders under getFilesDir() that hold no document content and may be backed up. */
   private static final Set<String> BACKED_UP_FOLDERS = Set.of("tessdata");
@@ -89,6 +94,23 @@ public class BackupRulesTest {
     Set<String> found = exclusions(read("src/main/res/xml/backup_rules.xml"));
     for (String path : EXCLUDED) {
       assertTrue("backup_rules.xml must exclude " + path, found.contains(path));
+    }
+  }
+
+  @Test
+  public void profilesAreBackedUpWithTheSettings() throws Exception {
+    // why: a restore that brings the active id but not the profiles silently drops all of them.
+    // The files are backed up because nothing excludes them; an <include> would drop the others.
+    String modern = read("src/main/res/xml/data_extraction_rules.xml");
+    for (String rules :
+        List.of(
+            section(modern, "cloud-backup"),
+            section(modern, "device-transfer"),
+            read("src/main/res/xml/backup_rules.xml"))) {
+      Set<String> excluded = exclusions(rules);
+      assertTrue("no exclusions read", excluded.contains("sharedpref:session_ids.xml"));
+      for (String path : BACKED_UP_TOGETHER) assertFalse(path, excluded.contains(path));
+      assertFalse(rules.contains("<include"));
     }
   }
 

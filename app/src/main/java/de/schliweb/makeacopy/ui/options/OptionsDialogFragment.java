@@ -15,7 +15,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -26,23 +28,33 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import dagger.hilt.android.AndroidEntryPoint;
 import de.schliweb.makeacopy.BuildConfig;
 import de.schliweb.makeacopy.R;
+import de.schliweb.makeacopy.settings.SettingsCatalog;
+import de.schliweb.makeacopy.settings.SettingsProfile;
+import de.schliweb.makeacopy.settings.SettingsProfiles;
+import de.schliweb.makeacopy.settings.SettingsSnapshot;
 import de.schliweb.makeacopy.ui.DocumentActivity;
+import de.schliweb.makeacopy.ui.export.BackgroundOcr;
 import de.schliweb.makeacopy.ui.export.ExportOptionsPanel;
 import de.schliweb.makeacopy.ui.library.LibraryOptionsPanel;
 import de.schliweb.makeacopy.ui.ocr.OcrOptionsPanel;
 import de.schliweb.makeacopy.utils.ui.AppLanguage;
 import de.schliweb.makeacopy.utils.ui.DialogUtils;
 import de.schliweb.makeacopy.utils.ui.ScreenProtection;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The options dialog of the camera screen, which is the start of the workflow and therefore the one
  * place that shows every setting: Scan, Camera, OCR, Export, Library and App. The OCR and Export
  * groups are the same panels the OCR and Export screens open, so each setting exists once.
  */
+@AndroidEntryPoint
 public class OptionsDialogFragment extends DialogFragment {
 
   public static final String REQUEST_KEY = "camera_options";
@@ -63,8 +75,13 @@ public class OptionsDialogFragment extends DialogFragment {
   private static final String ARG_SECTION = "section";
   private static final String STATE_OCR_LANGUAGE = "picked_ocr_language";
 
-  @Nullable private OcrOptionsPanel ocrPanel;
   private static final String SAVED_EXPANDED = "expanded_sections";
+  private static final String SAVED_PROFILES = "profiles";
+  private static final String SAVED_SHOWN = "shown_settings";
+  private static final String SAVED_BOUND = "bound_settings";
+  private static final String SAVED_PREVIEW = "profile_preview";
+  private static final String SAVED_ACCESSIBILITY = "accessibility";
+  private static final String SAVED_PROTECT_SCREEN = "protect_screen";
 
   /**
    * The groups of the dialog, in workflow order. Each screen opens the dialog at its own group and
@@ -83,6 +100,33 @@ public class OptionsDialogFragment extends DialogFragment {
 
   private ActivityResultLauncher<android.net.Uri> inboxFolderLauncher;
   @Nullable private ExportOptionsPanel exportPanel;
+  @Nullable private OcrOptionsPanel ocrPanel;
+  private LibraryOptionsPanel libraryPanel;
+  private CheckBox cbSkip;
+  private CheckBox cbOcrInBackground;
+  private CheckBox cbSkipCropping;
+  private CheckBox cbSkipEdgeDetection;
+  private CheckBox cbAnalysis;
+  private CheckBox cbAccessibility;
+  private CheckBox cbProtectScreen;
+  private CheckBox cbExposure;
+  private CheckBox cbManualFocus;
+  private CheckBox cbFocusQuality;
+  private CheckBox cbLowLightPrompt;
+
+  /** Where the controls were last filled from: the saved settings, or those of a chosen profile. */
+  private Context bindContext;
+
+  /** The profile settings the controls showed when they were last filled. */
+  private SettingsSnapshot boundState;
+
+  private Runnable dependencies = () -> {};
+
+  private OptionsConfirmViewModel confirm;
+  private DialogUtils.OptionsBottomSheet sheet;
+  private View controls;
+  private final List<View> disabledForSave = new ArrayList<>();
+  @Nullable private ProfilePicker profilePicker;
 
   public static void show(@NonNull FragmentManager fm) {
     show(fm, Section.SCAN);
@@ -99,6 +143,12 @@ public class OptionsDialogFragment extends DialogFragment {
     args.putString(ARG_SECTION, section.name());
     f.setArguments(args);
     f.showNow(fm, FRAGMENT_TAG);
+  }
+
+  /** Whether a recreated host should reattach its options result listener. */
+  public static boolean isShowingFor(@NonNull FragmentManager fm, @NonNull Section section) {
+    return fm.findFragmentByTag(FRAGMENT_TAG) instanceof OptionsDialogFragment options
+        && options.requestedSection() == section;
   }
 
   private Section requestedSection() {
@@ -207,7 +257,22 @@ public class OptionsDialogFragment extends DialogFragment {
     int i = 0;
     for (Section s : expanded) names[i++] = s.name();
     outState.putStringArray(SAVED_EXPANDED, names);
-    if (ocrPanel != null) outState.putString(STATE_OCR_LANGUAGE, ocrPanel.pickedLanguage());
+    outState.putBundle(
+        SAVED_PROFILES,
+        confirm.profiles.save(
+            SettingsProfiles.activeId(
+                requireContext()
+                    .getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE))));
+    if (sheet != null && ocrPanel != null) {
+      outState.putString(STATE_OCR_LANGUAGE, ocrPanel.pickedLanguage());
+      outState.putString(SAVED_SHOWN, dialogState().toJson(null));
+      outState.putString(SAVED_BOUND, boundState.toJson(null));
+      outState.putBoolean(SAVED_PREVIEW, bindContext instanceof ProfilePreviewContext);
+      outState.putBoolean(
+          SAVED_ACCESSIBILITY, cbAccessibility != null && cbAccessibility.isChecked());
+      outState.putBoolean(
+          SAVED_PROTECT_SCREEN, cbProtectScreen != null && cbProtectScreen.isChecked());
+    }
   }
 
   /**
@@ -494,14 +559,189 @@ public class OptionsDialogFragment extends DialogFragment {
   @Override
   public void onCreate(@Nullable Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    confirm = new ViewModelProvider(this).get(OptionsConfirmViewModel.class);
+    if (confirm.profiles == null) {
+      confirm.profiles =
+          ProfilePicker.Draft.restore(
+              savedInstanceState != null ? savedInstanceState.getBundle(SAVED_PROFILES) : null);
+    }
+    confirm.result().observe(this, this::onConfirmResult);
+    confirm.deletion.observe(this, this::onDeleteResult);
+    getChildFragmentManager()
+        .setFragmentResultListener(
+            ProfileNameDialogFragment.REQUEST_KEY,
+            this,
+            (request, result) -> {
+              if (profilePicker != null) {
+                profilePicker.onNamed(ProfileNameDialogFragment.Answer.from(result));
+              }
+            });
+    getChildFragmentManager()
+        .setFragmentResultListener(
+            ProfileDeleteDialogFragment.REQUEST_KEY,
+            this,
+            (request, result) -> {
+              if (profilePicker != null) {
+                profilePicker.onDelete(
+                    result.getString(ProfileDeleteDialogFragment.RESULT_PROFILE_ID));
+              }
+            });
     inboxFolderLauncher =
         registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(),
             uri -> {
-              if (uri != null && getContext() != null && exportPanel != null) {
-                exportPanel.onInboxFolderPicked(getContext(), uri);
+              // Through the bound context: while a profile is shown, the folder is that profile's
+              if (uri != null
+                  && !confirm.isPending()
+                  && bindContext != null
+                  && exportPanel != null) {
+                exportPanel.onInboxFolderPicked(bindContext, uri);
               }
             });
+  }
+
+  /**
+   * Fills the controls of the profile settings from those seen through {@code c}: the saved ones,
+   * or, with a {@link ProfilePreviewContext}, those of a profile. The device settings are filled
+   * once, when the dialog is created, so choosing a profile keeps what was changed there.
+   */
+  private void bindControls(Context c) {
+    bindContext = c;
+    ocrPanel.bind(c);
+    exportPanel.bind(c, ExportOptionsPanel.Formats.ALL, inboxFolderLauncher);
+
+    SharedPreferences prefs = c.getSharedPreferences("export_options", Context.MODE_PRIVATE);
+    cbSkip.setChecked(prefs.getBoolean(BUNDLE_SKIP_OCR, false));
+    cbOcrInBackground.setChecked(prefs.getBoolean(BUNDLE_OCR_IN_BACKGROUND, false));
+    if (cbSkipCropping != null) {
+      cbSkipCropping.setChecked(prefs.getBoolean(BUNDLE_SKIP_CROPPING, false));
+    }
+    if (cbSkipEdgeDetection != null) {
+      cbSkipEdgeDetection.setChecked(prefs.getBoolean(BUNDLE_SKIP_EDGE_DETECTION, false));
+    }
+    if (cbAnalysis != null) cbAnalysis.setChecked(prefs.getBoolean(BUNDLE_ANALYSIS_ENABLED, false));
+    if (cbExposure != null) {
+      cbExposure.setChecked(prefs.getBoolean(BUNDLE_EXPOSURE_COMPENSATION, false));
+    }
+    if (cbManualFocus != null)
+      cbManualFocus.setChecked(prefs.getBoolean(BUNDLE_MANUAL_FOCUS, false));
+    if (cbFocusQuality != null) {
+      // The setting is only offered while the build-time feature flag is enabled.
+      if (de.schliweb.makeacopy.utils.infra.FeatureFlags.isFocusQualityIndicatorEnabled()) {
+        cbFocusQuality.setChecked(prefs.getBoolean(BUNDLE_FOCUS_QUALITY_INDICATOR, false));
+      } else {
+        cbFocusQuality.setVisibility(View.GONE);
+      }
+    }
+    dependencies.run();
+    boundState = dialogState();
+  }
+
+  /** Puts the dialog's own checkboxes (those that are not part of a panel) into {@code editor}. */
+  private SharedPreferences.Editor writeOwnControls(SharedPreferences.Editor editor) {
+    return editor
+        .putBoolean(BUNDLE_SKIP_OCR, cbSkip.isChecked())
+        .putBoolean(BUNDLE_OCR_IN_BACKGROUND, cbOcrInBackground.isChecked())
+        .putBoolean(BUNDLE_SKIP_CROPPING, cbSkipCropping != null && cbSkipCropping.isChecked())
+        .putBoolean(
+            BUNDLE_SKIP_EDGE_DETECTION,
+            cbSkipEdgeDetection != null && cbSkipEdgeDetection.isChecked())
+        .putBoolean(BUNDLE_ANALYSIS_ENABLED, cbAnalysis != null && cbAnalysis.isChecked())
+        .putBoolean(
+            BUNDLE_ACCESSIBILITY_MODE, cbAccessibility != null && cbAccessibility.isChecked())
+        .putBoolean(ScreenProtection.KEY, cbProtectScreen != null && cbProtectScreen.isChecked())
+        .putBoolean(BUNDLE_EXPOSURE_COMPENSATION, cbExposure != null && cbExposure.isChecked())
+        .putBoolean(BUNDLE_MANUAL_FOCUS, cbManualFocus != null && cbManualFocus.isChecked())
+        .putBoolean(
+            BUNDLE_FOCUS_QUALITY_INDICATOR, cbFocusQuality != null && cbFocusQuality.isChecked())
+        .putBoolean(
+            BUNDLE_LOW_LIGHT_PROMPT, cbLowLightPrompt == null || cbLowLightPrompt.isChecked());
+  }
+
+  /**
+   * The profile settings the controls show now, edits included, read through a scratch copy so that
+   * nothing reaches the saved settings.
+   */
+  @NonNull
+  private SettingsSnapshot dialogState() {
+    ProfilePreviewContext scratch = new ProfilePreviewContext(bindContext, null);
+    writeOwnControls(mainPreferences(scratch).edit()).apply();
+    ocrPanel.apply(scratch);
+    exportPanel.apply(scratch);
+    libraryPanel.apply(scratch);
+    return scratch.capture();
+  }
+
+  private void setupProfilePicker(Context ctx, View view) {
+    View row = view.findViewById(R.id.row_profile);
+    TextView value = view.findViewById(R.id.text_profile_value);
+    if (row == null || value == null) return;
+    profilePicker =
+        new ProfilePicker(
+            ctx,
+            row,
+            value,
+            // Only the camera screen may switch: it is the step the profile's Scan and Camera
+            // settings belong to
+            requestedSection() == Section.SCAN,
+            SettingsProfiles.of(ctx),
+            confirm.executor,
+            BuildConfig.VERSION_NAME,
+            new ProfilePicker.Host() {
+              @NonNull
+              @Override
+              public SettingsSnapshot dialogState() {
+                return OptionsDialogFragment.this.dialogState();
+              }
+
+              @Override
+              public void showProfile(@NonNull SettingsSnapshot snapshot) {
+                bindControls(new ProfilePreviewContext(ctx, snapshot));
+              }
+
+              @Override
+              public void showSaved() {
+                bindControls(ctx);
+              }
+
+              @Override
+              public boolean edited() {
+                return boundState != null
+                    && !OptionsDialogFragment.this.dialogState().equals(boundState);
+              }
+
+              @Override
+              public void deleteProfile(SettingsProfile profile) {
+                setSaving(true);
+                confirm.delete(profile, SettingsProfiles.of(ctx));
+              }
+
+              @Override
+              public void askName(
+                  ProfileNameDialogFragment.Purpose purpose,
+                  @Nullable String profileId,
+                  String initial,
+                  List<String> taken) {
+                ProfileNameDialogFragment.show(
+                    getChildFragmentManager(), purpose, profileId, initial, taken);
+              }
+
+              @Override
+              public void offerDelete(ProfileDeleteDialogFragment.Offer offer) {
+                ProfileDeleteDialogFragment.show(getChildFragmentManager(), offer);
+              }
+            },
+            confirm.profiles);
+  }
+
+  @Override
+  public void onDestroyView() {
+    if (profilePicker != null) profilePicker.destroy();
+    profilePicker = null;
+    disabledForSave.clear();
+    sheet = null;
+    controls = null;
+    super.onDestroyView();
   }
 
   @NonNull
@@ -511,13 +751,7 @@ public class OptionsDialogFragment extends DialogFragment {
     View view = getLayoutInflater().inflate(R.layout.dialog_options, null);
 
     // OCR and Export groups: the shared panels, showing both output formats side by side
-    OcrOptionsPanel ocrPanel = new OcrOptionsPanel(view);
-    ocrPanel.bind(ctx);
-    ocrPanel.setLanguageChoiceVisible(requestedSection() != Section.OCR);
-    if (savedInstanceState != null) {
-      ocrPanel.restorePickedLanguage(ctx, savedInstanceState.getString(STATE_OCR_LANGUAGE));
-    }
-    this.ocrPanel = ocrPanel;
+    ocrPanel = new OcrOptionsPanel(view);
     exportPanel = new ExportOptionsPanel(view);
     java.util.List<de.schliweb.makeacopy.ui.export.session.CompletedScan> openPages =
         new androidx.lifecycle.ViewModelProvider(requireActivity())
@@ -525,54 +759,24 @@ public class OptionsDialogFragment extends DialogFragment {
             .getPages()
             .getValue();
     exportPanel.setPageCount(openPages == null ? 0 : openPages.size());
-    exportPanel.bind(ctx, ExportOptionsPanel.Formats.ALL, inboxFolderLauncher);
-    LibraryOptionsPanel libraryPanel = new LibraryOptionsPanel(view);
-    libraryPanel.bind(ctx);
+    libraryPanel = new LibraryOptionsPanel(view);
 
-    CheckBox cbSkip = view.findViewById(R.id.dialog_checkbox_skip_ocr);
-    CheckBox cbOcrInBackground = view.findViewById(R.id.dialog_checkbox_ocr_in_background);
-    CheckBox cbSkipCropping = view.findViewById(R.id.dialog_checkbox_skip_cropping);
-    CheckBox cbSkipEdgeDetection = view.findViewById(R.id.dialog_checkbox_skip_edge_detection);
-    CheckBox cbAnalysis = view.findViewById(R.id.dialog_checkbox_analysis_enabled);
-    CheckBox cbAccessibility = view.findViewById(R.id.dialog_checkbox_accessibility_mode);
-    CheckBox cbProtectScreen = view.findViewById(R.id.dialog_checkbox_protect_screen);
-    CheckBox cbExposure = view.findViewById(R.id.dialog_checkbox_exposure_compensation);
-    CheckBox cbManualFocus = view.findViewById(R.id.dialog_checkbox_manual_focus);
-    CheckBox cbFocusQuality = view.findViewById(R.id.dialog_checkbox_focus_quality);
-    CheckBox cbLowLightPrompt = view.findViewById(R.id.dialog_checkbox_low_light_prompt);
+    cbSkip = view.findViewById(R.id.dialog_checkbox_skip_ocr);
+    cbOcrInBackground = view.findViewById(R.id.dialog_checkbox_ocr_in_background);
+    cbSkipCropping = view.findViewById(R.id.dialog_checkbox_skip_cropping);
+    cbSkipEdgeDetection = view.findViewById(R.id.dialog_checkbox_skip_edge_detection);
+    cbAnalysis = view.findViewById(R.id.dialog_checkbox_analysis_enabled);
+    cbAccessibility = view.findViewById(R.id.dialog_checkbox_accessibility_mode);
+    cbProtectScreen = view.findViewById(R.id.dialog_checkbox_protect_screen);
+    cbExposure = view.findViewById(R.id.dialog_checkbox_exposure_compensation);
+    cbManualFocus = view.findViewById(R.id.dialog_checkbox_manual_focus);
+    cbFocusQuality = view.findViewById(R.id.dialog_checkbox_focus_quality);
+    cbLowLightPrompt = view.findViewById(R.id.dialog_checkbox_low_light_prompt);
     // Auto‑Capture/Auto‑Torch options removed to keep it simple
 
     SharedPreferences prefs = ctx.getSharedPreferences("export_options", Context.MODE_PRIVATE);
-    boolean skipOcr = prefs.getBoolean(BUNDLE_SKIP_OCR, false);
-    boolean skipPerspective = prefs.getBoolean(BUNDLE_SKIP_CROPPING, false);
-    boolean skipEdgeDetection = prefs.getBoolean(BUNDLE_SKIP_EDGE_DETECTION, false);
-    boolean analysisEnabled = prefs.getBoolean(BUNDLE_ANALYSIS_ENABLED, false);
-    boolean accessibilityMode = prefs.getBoolean(BUNDLE_ACCESSIBILITY_MODE, false);
-    boolean exposureEnabled = prefs.getBoolean(BUNDLE_EXPOSURE_COMPENSATION, false);
-    boolean manualFocusEnabled = prefs.getBoolean(BUNDLE_MANUAL_FOCUS, false);
-    boolean focusQualityEnabled = prefs.getBoolean(BUNDLE_FOCUS_QUALITY_INDICATOR, false);
-    boolean lowLightPromptEnabled = prefs.getBoolean(BUNDLE_LOW_LIGHT_PROMPT, true);
-    cbSkip.setChecked(skipOcr);
-    cbOcrInBackground.setChecked(prefs.getBoolean(BUNDLE_OCR_IN_BACKGROUND, false));
-    if (cbSkipCropping != null) cbSkipCropping.setChecked(skipPerspective);
-    if (cbSkipEdgeDetection != null) cbSkipEdgeDetection.setChecked(skipEdgeDetection);
-    if (cbAnalysis != null) cbAnalysis.setChecked(analysisEnabled);
-    if (cbAccessibility != null) cbAccessibility.setChecked(accessibilityMode);
-    if (cbProtectScreen != null) cbProtectScreen.setChecked(ScreenProtection.isEnabled(ctx));
-    if (cbExposure != null) cbExposure.setChecked(exposureEnabled);
-    if (cbManualFocus != null) cbManualFocus.setChecked(manualFocusEnabled);
-    if (cbLowLightPrompt != null) cbLowLightPrompt.setChecked(lowLightPromptEnabled);
-    if (cbFocusQuality != null) {
-      // The setting is only offered while the build-time feature flag is enabled.
-      if (de.schliweb.makeacopy.utils.infra.FeatureFlags.isFocusQualityIndicatorEnabled()) {
-        cbFocusQuality.setChecked(focusQualityEnabled);
-      } else {
-        cbFocusQuality.setVisibility(View.GONE);
-      }
-    }
-
     boolean scanGroupShown = requestedSection() == Section.SCAN;
-    Runnable dependencies =
+    dependencies =
         () ->
             applyDependencies(
                 scanGroupShown,
@@ -582,7 +786,33 @@ public class OptionsDialogFragment extends DialogFragment {
                 cbSkipEdgeDetection,
                 ocrPanel,
                 exportPanel);
-    dependencies.run();
+    bindControls(ctx);
+    ocrPanel.setLanguageChoiceVisible(requestedSection() != Section.OCR);
+    libraryPanel.bind(ctx);
+    if (cbLowLightPrompt != null) {
+      cbLowLightPrompt.setChecked(prefs.getBoolean(BUNDLE_LOW_LIGHT_PROMPT, true));
+    }
+    if (cbAccessibility != null) {
+      cbAccessibility.setChecked(prefs.getBoolean(BUNDLE_ACCESSIBILITY_MODE, false));
+    }
+    if (cbProtectScreen != null) cbProtectScreen.setChecked(ScreenProtection.isEnabled(ctx));
+    String shown = savedInstanceState != null ? savedInstanceState.getString(SAVED_SHOWN) : null;
+    if (shown != null) {
+      // The system fills the controls again with what they showed. Bind them to the same profile
+      // first, or Confirm would write its settings over those of the active one.
+      if (savedInstanceState.getBoolean(SAVED_PREVIEW)) {
+        bindControls(new ProfilePreviewContext(ctx, SettingsSnapshot.fromJson(shown)));
+      }
+      ocrPanel.restorePickedLanguage(ctx, savedInstanceState.getString(STATE_OCR_LANGUAGE));
+      boundState = SettingsSnapshot.fromJson(savedInstanceState.getString(SAVED_BOUND));
+      if (cbAccessibility != null) {
+        cbAccessibility.setChecked(savedInstanceState.getBoolean(SAVED_ACCESSIBILITY));
+      }
+      if (cbProtectScreen != null) {
+        cbProtectScreen.setChecked(savedInstanceState.getBoolean(SAVED_PROTECT_SCREEN));
+      }
+    }
+
     cbSkip.setOnCheckedChangeListener((b, checked) -> dependencies.run());
     cbSkipCropping.setOnCheckedChangeListener((b, checked) -> dependencies.run());
     setupGroups(view, savedInstanceState);
@@ -606,68 +836,148 @@ public class OptionsDialogFragment extends DialogFragment {
     view.findViewById(R.id.row_licenses)
         .setOnClickListener(v -> DocumentActivity.showLicenses(ctx));
 
+    setupProfilePicker(ctx, view);
+
     // Wire up the Share Logs button placed under the options
     View shareBtn = view.findViewById(R.id.button_share_logs);
     if (shareBtn != null) {
       shareBtn.setOnClickListener(v -> shareLogs(ctx));
     }
 
-    return DialogUtils.createOptionsBottomSheet(
-        ctx,
-        getString(R.string.btn_options),
-        view,
-        () -> {
-          boolean skip = cbSkip.isChecked();
-          boolean skipCropping = cbSkipCropping != null && cbSkipCropping.isChecked();
-          boolean skipEdge = cbSkipEdgeDetection != null && cbSkipEdgeDetection.isChecked();
-          boolean analysis = cbAnalysis != null && cbAnalysis.isChecked();
-          boolean accessibility = cbAccessibility != null && cbAccessibility.isChecked();
-          boolean protectScreen = cbProtectScreen != null && cbProtectScreen.isChecked();
-          boolean exposure = cbExposure != null && cbExposure.isChecked();
-          boolean manualFocus = cbManualFocus != null && cbManualFocus.isChecked();
-          boolean focusQuality = cbFocusQuality != null && cbFocusQuality.isChecked();
-          boolean lowLightPrompt = cbLowLightPrompt == null || cbLowLightPrompt.isChecked();
-          // No extra A11y options persisted
+    controls = view;
+    sheet =
+        DialogUtils.createOptionsBottomSheet(
+            ctx, getString(R.string.btn_options), view, this::confirm);
+    setSaving(confirm.isPending());
+    return sheet.dialog();
+  }
 
-          prefs
-              .edit()
-              .putBoolean(BUNDLE_SKIP_OCR, skip)
-              .putBoolean(BUNDLE_OCR_IN_BACKGROUND, cbOcrInBackground.isChecked())
-              .putBoolean(BUNDLE_SKIP_CROPPING, skipCropping)
-              .putBoolean(BUNDLE_SKIP_EDGE_DETECTION, skipEdge)
-              .putBoolean(BUNDLE_ANALYSIS_ENABLED, analysis)
-              .putBoolean(BUNDLE_ACCESSIBILITY_MODE, accessibility)
-              .putBoolean(BUNDLE_EXPOSURE_COMPENSATION, exposure)
-              .putBoolean(BUNDLE_MANUAL_FOCUS, manualFocus)
-              .putBoolean(BUNDLE_FOCUS_QUALITY_INDICATOR, focusQuality)
-              .putBoolean(BUNDLE_LOW_LIGHT_PROMPT, lowLightPrompt)
-              .putBoolean(ScreenProtection.KEY, protectScreen)
-              .apply();
-          // Takes effect at once, not only after the next start
-          ScreenProtection.apply(getActivity());
+  private static SharedPreferences mainPreferences(Context context) {
+    return context.getSharedPreferences(SettingsCatalog.PREFS_MAIN, Context.MODE_PRIVATE);
+  }
 
-          OcrOptionsPanel.Choice ocrChoice = ocrPanel.apply(ctx);
-          if (ocrChoice.language() != null) {
-            // Batch OCR on the export screen asks the view model first
-            new androidx.lifecycle.ViewModelProvider(requireActivity())
-                .get(de.schliweb.makeacopy.ui.ocr.OCRViewModel.class)
-                .setLanguage(ocrChoice.language());
-          }
-          Bundle exportResult = exportPanel.apply(ctx);
-          libraryPanel.apply(ctx);
+  private void confirm() {
+    if (confirm.isPending()) return;
 
-          Bundle result = new Bundle();
-          result.putBoolean(BUNDLE_SKIP_OCR, skip);
-          result.putBoolean(BUNDLE_SKIP_CROPPING, skipCropping);
-          result.putBoolean(BUNDLE_SKIP_EDGE_DETECTION, skipEdge);
-          result.putBoolean(BUNDLE_ANALYSIS_ENABLED, analysis);
-          result.putBoolean(BUNDLE_ACCESSIBILITY_MODE, accessibility);
-          result.putBoolean(BUNDLE_EXPOSURE_COMPENSATION, exposure);
-          result.putBoolean(BUNDLE_MANUAL_FOCUS, manualFocus);
-          result.putBoolean(BUNDLE_FOCUS_QUALITY_INDICATOR, focusQuality);
-          getParentFragmentManager().setFragmentResult(REQUEST_KEY, result);
-          getParentFragmentManager()
-              .setFragmentResult(ExportOptionsPanel.REQUEST_KEY, exportResult);
-        });
+    Context context = requireContext();
+    SettingsProfiles.Edits changes =
+        profilePicker != null
+            ? profilePicker.changesToConfirm()
+            : new SettingsProfiles.Edits(null, Map.of(), Map.of());
+    ProfilePreviewContext scratch = new ProfilePreviewContext(bindContext, null);
+    SharedPreferences preferences = mainPreferences(scratch);
+    writeOwnControls(preferences.edit()).apply();
+    OcrOptionsPanel.Choice ocrChoice = ocrPanel.apply(scratch);
+    Bundle exportResult = exportPanel.apply(scratch);
+    libraryPanel.apply(scratch);
+
+    setSaving(true);
+    confirm.submit(
+        new OptionsConfirmViewModel.Selection(
+            changes,
+            scratch.changesFrom(context),
+            cameraResult(preferences),
+            exportResult,
+            BackgroundOcr.language(context),
+            ocrChoice.language() != null),
+        SettingsProfiles.of(context),
+        file -> context.getSharedPreferences(file, Context.MODE_PRIVATE));
+  }
+
+  private static Bundle cameraResult(SharedPreferences preferences) {
+    Bundle cameraResult = new Bundle();
+    for (String key :
+        new String[] {
+          BUNDLE_SKIP_OCR,
+          BUNDLE_SKIP_CROPPING,
+          BUNDLE_SKIP_EDGE_DETECTION,
+          BUNDLE_ANALYSIS_ENABLED,
+          BUNDLE_ACCESSIBILITY_MODE,
+          BUNDLE_EXPOSURE_COMPENSATION,
+          BUNDLE_MANUAL_FOCUS,
+          BUNDLE_FOCUS_QUALITY_INDICATOR
+        }) {
+      cameraResult.putBoolean(key, preferences.getBoolean(key, false));
+    }
+    return cameraResult;
+  }
+
+  private void setSaving(boolean saving) {
+    setCancelable(!saving);
+    sheet.confirm().setEnabled(!saving);
+    sheet.cancel().setEnabled(!saving);
+    if (saving) {
+      disableForSave(controls);
+    } else {
+      disabledForSave.forEach(view -> view.setEnabled(true));
+      disabledForSave.clear();
+    }
+  }
+
+  private void disableForSave(View view) {
+    if (view.isEnabled()) {
+      disabledForSave.add(view);
+      view.setEnabled(false);
+    }
+    if (view instanceof ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++) {
+        disableForSave(group.getChildAt(i));
+      }
+    }
+  }
+
+  private void onConfirmResult(@Nullable OptionsConfirmViewModel.Result result) {
+    if (result == null || sheet == null) return;
+    confirm.consumeResult();
+    if (result.error() != null) {
+      setSaving(false);
+      Log.w(FRAGMENT_TAG, "Could not save profile changes", result.error());
+      Toast.makeText(requireContext(), R.string.settings_profile_error_confirm, Toast.LENGTH_LONG)
+          .show();
+      return;
+    }
+
+    OptionsConfirmViewModel.Selection selection = result.selection();
+    publishOptions(
+        selection.cameraResult(),
+        selection.exportResult(),
+        selection.ocrLanguagePicked()
+            || !BackgroundOcr.language(requireContext()).equals(selection.previousOcrLanguage()));
+  }
+
+  private void onDeleteResult(@Nullable OptionsConfirmViewModel.Deletion result) {
+    if (result == null || sheet == null) return;
+    confirm.deletion.setValue(null);
+    if (result.error() != null) {
+      setSaving(false);
+      Log.w(FRAGMENT_TAG, "Could not delete profile", result.error());
+      Toast.makeText(
+              requireContext(),
+              getString(R.string.settings_profile_error_delete, result.profile().name()),
+              Toast.LENGTH_LONG)
+          .show();
+    } else if (result.activated()) {
+      Context context = requireContext();
+      bindControls(context);
+      publishOptions(
+          cameraResult(mainPreferences(context)),
+          exportPanel.apply(new ProfilePreviewContext(context, null)),
+          true);
+    } else {
+      setSaving(false);
+      if (profilePicker != null) profilePicker.deleted(result.profile().id());
+    }
+  }
+
+  private void publishOptions(Bundle cameraResult, Bundle exportResult, boolean updateOcr) {
+    ScreenProtection.apply(getActivity());
+    if (updateOcr) {
+      new ViewModelProvider(requireActivity())
+          .get(de.schliweb.makeacopy.ui.ocr.OCRViewModel.class)
+          .setLanguage(BackgroundOcr.language(requireContext()));
+    }
+    getParentFragmentManager().setFragmentResult(REQUEST_KEY, cameraResult);
+    getParentFragmentManager().setFragmentResult(ExportOptionsPanel.REQUEST_KEY, exportResult);
+    dismiss();
   }
 }

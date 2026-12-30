@@ -207,6 +207,7 @@ public final class ExportOptionsPanel {
     if (!FeatureFlags.isInboxModeEnabled() || inboxGroup == null) return;
 
     inboxGroup.setVisibility(View.VISIBLE);
+    cbInboxEnabled.setOnCheckedChangeListener(null);
     cbInboxEnabled.setChecked(ExportPrefsHelper.isInboxEnabled(ctx));
     updateInboxFolderLabel(ctx);
 
@@ -244,6 +245,7 @@ public final class ExportOptionsPanel {
 
     CheckBox cbAutoNewScan = root.findViewById(R.id.dialog_checkbox_inbox_auto_new_scan);
     if (cbAutoNewScan != null) {
+      cbAutoNewScan.setOnCheckedChangeListener(null);
       cbAutoNewScan.setChecked(ExportPrefsHelper.isInboxAutoNewScan(ctx));
       cbAutoNewScan.setOnCheckedChangeListener(
           (buttonView, isChecked) -> ExportPrefsHelper.setInboxAutoNewScan(ctx, isChecked));
@@ -276,6 +278,7 @@ public final class ExportOptionsPanel {
         new android.widget.ArrayAdapter<>(
             ctx, android.R.layout.simple_spinner_item, templateLabels);
     adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+    filenameSpinner.setOnItemSelectedListener(null);
     filenameSpinner.setAdapter(adapter);
 
     String current = ExportPrefsHelper.getInboxFilenameTemplate(ctx);

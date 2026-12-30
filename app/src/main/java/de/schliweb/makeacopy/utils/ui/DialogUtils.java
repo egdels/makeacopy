@@ -64,10 +64,10 @@ public final class DialogUtils {
    * @param ctx the context
    * @param title the sheet title
    * @param content the options content view (typically an inflated ScrollView)
-   * @param onConfirm invoked when the user taps Confirm; the sheet is dismissed afterwards
+   * @param onConfirm invoked when the user taps Confirm. The caller owns dismissal.
    * @return the configured, not-yet-shown bottom sheet dialog
    */
-  public static com.google.android.material.bottomsheet.BottomSheetDialog createOptionsBottomSheet(
+  public static OptionsBottomSheet createOptionsBottomSheet(
       Context ctx, CharSequence title, android.view.View content, Runnable onConfirm) {
     com.google.android.material.bottomsheet.BottomSheetDialog dialog =
         new com.google.android.material.bottomsheet.BottomSheetDialog(ctx);
@@ -111,14 +111,7 @@ public final class DialogUtils {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     confirmLp.setMarginStart((int) (8 * density));
     confirmButton.setLayoutParams(confirmLp);
-    confirmButton.setOnClickListener(
-        v -> {
-          try {
-            if (onConfirm != null) onConfirm.run();
-          } finally {
-            dialog.dismiss();
-          }
-        });
+    confirmButton.setOnClickListener(v -> onConfirm.run());
     buttonRow.addView(confirmButton);
 
     container.addView(buttonRow);
@@ -134,6 +127,11 @@ public final class DialogUtils {
     // Not draggable: pulling down at the top of a long option list used to dismiss the sheet
     // mid-way through editing. Cancel, the system back gesture and a tap outside still close it.
     behavior.setDraggable(false);
-    return dialog;
+    return new OptionsBottomSheet(dialog, confirmButton, cancelButton);
   }
+
+  public record OptionsBottomSheet(
+      com.google.android.material.bottomsheet.BottomSheetDialog dialog,
+      com.google.android.material.button.MaterialButton confirm,
+      com.google.android.material.button.MaterialButton cancel) {}
 }
