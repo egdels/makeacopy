@@ -97,6 +97,13 @@ public class SettingsCatalogTest {
             Set.of(
                 "export_options/accessibility_mode",
                 "export_options/active_profile_id",
+                // Retention applies to the whole library, not to the scans of one profile
+                "cache_cleanup_prefs/completed_scans_cleanup_policy",
+                "cache_cleanup_prefs/completed_scans_max_age_days",
+                "cache_cleanup_prefs/completed_scans_max_count",
+                "cache_cleanup_prefs/completed_scans_max_storage_mb",
+                // The "Don't ask again" answer
+                "export_options/low_light_prompt_enabled",
                 "export_options/protect_screen_content",
                 "app_language/tag")),
         device);

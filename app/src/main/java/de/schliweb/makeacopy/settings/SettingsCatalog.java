@@ -68,7 +68,8 @@ public final class SettingsCatalog {
   /**
    * Whether a setting belongs to a settings profile. {@code PROFILE} settings travel with a
    * profile; {@code DEVICE} settings describe this device or installation (the app language,
-   * accessibility mode, which profile is active) and are never captured.
+   * accessibility mode, how long the library keeps scans, which profile is active) and are never
+   * captured.
    */
   public enum Scope {
     PROFILE,
@@ -106,7 +107,10 @@ public final class SettingsCatalog {
       this(prefsFile, key, type, defaultValue, group, scope, false);
     }
 
-    /** A setting whose scope follows its group: the App group is per device, all others travel. */
+    /**
+     * A setting whose scope follows its group. App and Library belong to the device: the retention
+     * limits apply to every scan in the library, whichever profile it was made with.
+     */
     public Setting(String prefsFile, String key, Type type, Object defaultValue, Group group) {
       this(
           prefsFile,
@@ -114,7 +118,7 @@ public final class SettingsCatalog {
           type,
           defaultValue,
           group,
-          group == Group.APP ? Scope.DEVICE : Scope.PROFILE);
+          group == Group.APP || group == Group.LIBRARY ? Scope.DEVICE : Scope.PROFILE);
     }
   }
 
@@ -139,7 +143,14 @@ public final class SettingsCatalog {
           bool("exposure_compensation_enabled", false, Group.CAMERA),
           bool("manual_focus_enabled", false, Group.CAMERA),
           bool("focus_quality_indicator_enabled", false, Group.CAMERA),
-          bool("low_light_prompt_enabled", true, Group.CAMERA),
+          // Cleared by "Don't ask again", an answer that a switch of profile must not take back
+          new Setting(
+              PREFS_MAIN,
+              "low_light_prompt_enabled",
+              Type.BOOLEAN,
+              true,
+              Group.CAMERA,
+              Scope.DEVICE),
           // OCR
           str("ocr_language", null, Group.OCR), // language group, e.g. "latin"; null = system
           bool("ocr_auto_rotate_apply_export", false, Group.OCR),

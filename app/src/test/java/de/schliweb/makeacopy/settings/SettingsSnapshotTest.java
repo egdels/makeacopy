@@ -41,14 +41,14 @@ public class SettingsSnapshotTest {
   public void captureReadsEveryTypeFromEveryFile() {
     main().edit().putBoolean("skip_ocr", true).putString("page_format", "A4").apply();
     source(SettingsCatalog.PREFS_CROP).edit().putFloat("aspect_custom_w", 1.5f).apply();
-    source(SettingsCatalog.PREFS_CLEANUP).edit().putInt("completed_scans_max_count", 7).apply();
+    locations().edit().putString("inbox_uri", "content://tree/x").apply();
 
     SettingsSnapshot snapshot = SettingsSnapshot.capture(this::source);
 
     assertEquals(true, snapshot.values().get("export_options/skip_ocr"));
     assertEquals("A4", snapshot.values().get("export_options/page_format"));
     assertEquals(1.5f, snapshot.values().get("crop_options/aspect_custom_w"));
-    assertEquals(7, snapshot.values().get("cache_cleanup_prefs/completed_scans_max_count"));
+    assertEquals("content://tree/x", snapshot.values().get("export_locations/inbox_uri"));
   }
 
   @Test
@@ -174,13 +174,13 @@ public class SettingsSnapshotTest {
         "{\"version\":2,\"app\":\"9.9\",\"settings\":{"
             + "\"export_options/no_such_setting\":true,"
             + "\"export_options/skip_ocr\":\"yes\","
-            + "\"cache_cleanup_prefs/completed_scans_max_count\":1,"
+            + "\"export_options/skip_cropping\":true,"
             + "\"export_options/accessibility_mode\":true,"
             + "\"crop_options/aspect_custom_w\":[1]}}";
 
     SettingsSnapshot snapshot = SettingsSnapshot.fromJson(json);
 
-    assertEquals(Map.of("cache_cleanup_prefs/completed_scans_max_count", 1), snapshot.values());
+    assertEquals(Map.of("export_options/skip_cropping", true), snapshot.values());
     assertEquals(2, snapshot.version());
   }
 
@@ -189,7 +189,6 @@ public class SettingsSnapshotTest {
     // why: an invalid number must not silently become a different setting on import.
     String json =
         "{\"settings\":{"
-            + "\"cache_cleanup_prefs/completed_scans_max_count\":4294967297,"
             + "\"crop_options/aspect_custom_w\":1e100,"
             + "\"crop_options/aspect_custom_h\":1.5,"
             + "\"export_options/skip_ocr\":true}}";
@@ -197,9 +196,7 @@ public class SettingsSnapshotTest {
     assertEquals(
         Map.of("crop_options/aspect_custom_h", 1.5f, "export_options/skip_ocr", true),
         SettingsSnapshot.fromJson(json).values());
-
-    String fractional = "{\"settings\":{\"cache_cleanup_prefs/completed_scans_max_count\":1.5}}";
-    assertEquals(Map.of(), SettingsSnapshot.fromJson(fractional).values());
+    assertEquals(1, SettingsSnapshot.fromJson("{\"version\":4294967297,\"settings\":{}}").version());
   }
 
   @Test

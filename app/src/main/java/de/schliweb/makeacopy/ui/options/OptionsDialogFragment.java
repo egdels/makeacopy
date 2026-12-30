@@ -566,14 +566,14 @@ public class OptionsDialogFragment extends DialogFragment {
   }
 
   /**
-   * Fills every control from the settings seen through {@code c}: the saved ones, or, with a {@link
-   * ProfilePreviewContext}, those of a profile.
+   * Fills the controls of the profile settings from those seen through {@code c}: the saved ones,
+   * or, with a {@link ProfilePreviewContext}, those of a profile. The device settings are filled
+   * once, when the dialog is created, so choosing a profile keeps what was changed there.
    */
   private void bindControls(Context c) {
     bindContext = c;
     ocrPanel.bind(c);
     exportPanel.bind(c, ExportOptionsPanel.Formats.ALL, inboxFolderLauncher);
-    libraryPanel.bind(c);
 
     SharedPreferences prefs = c.getSharedPreferences("export_options", Context.MODE_PRIVATE);
     cbSkip.setChecked(prefs.getBoolean(BUNDLE_SKIP_OCR, false));
@@ -590,9 +590,6 @@ public class OptionsDialogFragment extends DialogFragment {
     }
     if (cbManualFocus != null)
       cbManualFocus.setChecked(prefs.getBoolean(BUNDLE_MANUAL_FOCUS, false));
-    if (cbLowLightPrompt != null) {
-      cbLowLightPrompt.setChecked(prefs.getBoolean(BUNDLE_LOW_LIGHT_PROMPT, true));
-    }
     if (cbFocusQuality != null) {
       // The setting is only offered while the build-time feature flag is enabled.
       if (de.schliweb.makeacopy.utils.infra.FeatureFlags.isFocusQualityIndicatorEnabled()) {
@@ -743,6 +740,10 @@ public class OptionsDialogFragment extends DialogFragment {
     ocrPanel.setLanguageChoiceVisible(requestedSection() != Section.OCR);
     if (savedInstanceState != null) {
       ocrPanel.restorePickedLanguage(ctx, savedInstanceState.getString(STATE_OCR_LANGUAGE));
+    }
+    libraryPanel.bind(ctx);
+    if (cbLowLightPrompt != null) {
+      cbLowLightPrompt.setChecked(prefs.getBoolean(BUNDLE_LOW_LIGHT_PROMPT, true));
     }
     if (cbAccessibility != null) {
       cbAccessibility.setChecked(prefs.getBoolean(BUNDLE_ACCESSIBILITY_MODE, false));

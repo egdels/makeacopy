@@ -11,14 +11,20 @@ package de.schliweb.makeacopy.ui.options;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.RootMatchers.isPlatformPopup;
+import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
+import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
 import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
+import static androidx.test.espresso.matcher.ViewMatchers.withClassName;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -29,9 +35,13 @@ import static org.junit.Assert.assertTrue;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
+import androidx.test.espresso.ViewInteraction;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import de.schliweb.makeacopy.HiltTestActivity;
 import de.schliweb.makeacopy.R;
@@ -46,6 +56,8 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.hamcrest.Matcher;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -220,7 +232,65 @@ public class ProfileConfirmInstrumentedTest {
     }
   }
 
+  @Test
+  public void editsOfDeviceSettingsOutliveAChosenProfile() {
+    // why: retention and the flashlight prompt share the sheet with the profile settings, but
+    //      belong to no profile.
+    // catches: refilling their controls from the saved settings when a profile is chosen.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      scenario.onActivity(
+          activity -> {
+            Dialog dialog = options(activity).getDialog();
+            CheckBox prompt = dialog.findViewById(R.id.dialog_checkbox_low_light_prompt);
+            prompt.setChecked(false);
+            TextView maxAge = dialog.findViewById(R.id.dialog_cleanup_max_age);
+            maxAge.setText("7");
+          });
+      choose(scenario, "Receipts");
+      confirm();
+      awaitActive(RECEIPTS);
+      awaitClosed(scenario);
+      assertFalse(main().getBoolean("low_light_prompt_enabled", true));
+      assertEquals(
+          7, files.open(SettingsCatalog.PREFS_CLEANUP).getInt("completed_scans_max_age_days", 0));
+    }
+  }
+
   // ---- the dialog ----
+
+  /**
+   * Recreates the activity from its saved state alone. A dead process loses the ViewModels, which
+   * {@link ActivityScenario#recreate()} keeps.
+   */
+  private static void recreateAfterProcessDeath(ActivityScenario<HiltTestActivity> scenario) {
+    scenario.onActivity(activity -> options(activity).getViewModelStore().clear());
+    scenario.recreate();
+  }
+
+  private static void openMenu() {
+    onView(withId(R.id.row_profile)).inRoot(isDialog()).perform(click());
+  }
+
+  private static void checkDeleteEntry(boolean enabled) {
+    Matcher<View> entry =
+        allOf(
+            withClassName(endsWith("ListMenuItemView")),
+            hasDescendant(withText(R.string.settings_profile_delete)));
+    onView(entry)
+        .inRoot(isPlatformPopup())
+        .check(matches(enabled ? isEnabled() : not(isEnabled())));
+  }
+
+  private static ViewInteraction nameField() {
+    return onView(isAssignableFrom(EditText.class)).inRoot(isDialog());
+  }
+
+  private static void saveAs(ActivityScenario<HiltTestActivity> scenario, String name) {
+    menu(R.string.settings_profile_save_as);
+    nameField().perform(replaceText(name));
+    onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click());
+    awaitLabel(scenario, name);
+  }
 
   private ActivityScenario<HiltTestActivity> openOptions(String expectedLabel) {
     ActivityScenario<HiltTestActivity> scenario = ActivityScenario.launch(HiltTestActivity.class);

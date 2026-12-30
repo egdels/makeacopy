@@ -186,6 +186,38 @@ public class SettingsProfilesTest {
   }
 
   @Test
+  public void switchingLeavesRetentionAndOneTimeAnswersAlone() {
+    // why: a profile that brings back "delete after 7 days" makes the cleanup delete older scans of
+    //      the whole library, and "Don't ask again" must hold after a switch.
+    // catches: either being captured into a profile, or applied from one stored before the change.
+    booksActive();
+    SharedPreferences retention = disk.open(SettingsCatalog.PREFS_CLEANUP);
+    retention.edit().putString("completed_scans_cleanup_policy", "MAX_AGE").apply();
+    retention.edit().putInt("completed_scans_max_age_days", 7).apply();
+    main().edit().putBoolean("low_light_prompt_enabled", false).apply();
+    SettingsSnapshot left = live();
+    SettingsSnapshot old =
+        SettingsSnapshot.fromJson(
+            """
+            {"settings":{"export_options/skip_ocr":true,
+              "export_options/low_light_prompt_enabled":true,
+              "cache_cleanup_prefs/completed_scans_cleanup_policy":"MAX_COUNT",
+              "cache_cleanup_prefs/completed_scans_max_age_days":30}}
+            """);
+
+    Map<String, SettingsSnapshot> settings = Map.of("b", left, "r", old);
+    profiles.confirm(
+        new SettingsProfiles.Edits("r", settings, Map.of()), old.settings(), null);
+
+    assertTrue("the switch itself happened", main().getBoolean("skip_ocr", false));
+    assertEquals("MAX_AGE", retention.getString("completed_scans_cleanup_policy", null));
+    assertEquals(7, retention.getInt("completed_scans_max_age_days", 0));
+    assertFalse(main().getBoolean("low_light_prompt_enabled", true));
+    String stored = disk.open(SettingsCatalog.PREFS_PROFILES).getAll().toString();
+    assertFalse(stored, stored.contains("completed_scans") || stored.contains("low_light"));
+  }
+
+  @Test
   public void beingKilledDuringConfirmNeverMixesTwoProfiles() {
     // why: a mix of two profiles in the live settings is saved into the one being left on the next
     //      switch. Every write, before and after it reaches the disk, is a point to be killed at.
@@ -288,10 +320,10 @@ public class SettingsProfilesTest {
         assertEquals("operation " + operation + ", write " + write, before, disk.memory());
       }
     }
-    // Confirm commits both profile files and the four settings files; Delete commits the profiles
+    // Confirm commits both profile files and the three settings files; Delete commits the profiles
     // once more
-    assertEquals(6, failures[0]);
-    assertEquals(7, failures[1]);
+    assertEquals(5, failures[0]);
+    assertEquals(6, failures[1]);
   }
 
   @Test
