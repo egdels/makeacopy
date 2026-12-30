@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -122,7 +123,7 @@ public class ProfileConfirmInstrumentedTest {
           });
       confirm();
       await().atMost(Duration.ofSeconds(5)).until(() -> rejected.get() == 1);
-      awaitConfirmEnabled();
+      awaitConfirmEnabled(scenario);
       assertEquals(SettingsSnapshot.defaults(), stored(BOOKS));
       assertEquals(SettingsSnapshot.defaults(), stored(FORMS));
       assertEquals(BOOKS, activeProfile());
@@ -155,16 +156,19 @@ public class ProfileConfirmInstrumentedTest {
 
       CountDownLatch reached = new CountDownLatch(1);
       CountDownLatch release = new CountDownLatch(1);
+      AtomicReference<Thread> saving = new AtomicReference<>();
       files.onCommit(
           SettingsCatalog.PREFS_PROFILES,
           () -> {
+            saving.set(Thread.currentThread());
             reached.countDown();
-            waitFor(release);
+            if (saving.get() != Looper.getMainLooper().getThread()) waitFor(release);
             return true;
           });
       try {
         confirm();
         waitFor(reached);
+        assertNotEquals("saved by", Looper.getMainLooper().getThread(), saving.get());
         onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(not(isEnabled())));
         assertEquals(BOOKS, activeProfile());
         assertEquals(0, results.get());
@@ -455,6 +459,7 @@ public class ProfileConfirmInstrumentedTest {
       menu(R.string.settings_profile_save_as);
       nameField().perform(replaceText("Trips"));
       scenario.recreate();
+      assertStillAsks(scenario, ProfileNameDialogFragment.REQUEST_KEY);
       nameField().check(matches(withText("Trips")));
       onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click());
       awaitLabel(scenario, "Trips");
@@ -462,6 +467,7 @@ public class ProfileConfirmInstrumentedTest {
 
       menu(R.string.settings_profile_delete);
       scenario.recreate();
+      assertStillAsks(scenario, ProfileDeleteDialogFragment.REQUEST_KEY);
       onView(withText(R.string.delete)).inRoot(isDialog()).perform(click());
       awaitLabel(scenario, "Books");
       assertNull(profiles.get(RECEIPTS));
@@ -552,7 +558,17 @@ public class ProfileConfirmInstrumentedTest {
             hasDescendant(withText(R.string.settings_profile_delete)));
     onView(entry)
         .inRoot(isPlatformPopup())
-        .check(matches(enabled ? isEnabled() : not(isEnabled())));
+        .check(
+            (view, missing) -> {
+              assertNotNull("no entry to delete the profile", view);
+              assertEquals(enabled, view.isEnabled());
+            });
+  }
+
+  private static void assertStillAsks(ActivityScenario<HiltTestActivity> scenario, String tag) {
+    scenario.onActivity(
+        activity ->
+            assertNotNull(tag, options(activity).getChildFragmentManager().findFragmentByTag(tag)));
   }
 
   private static ViewInteraction nameField() {
@@ -636,12 +652,14 @@ public class ProfileConfirmInstrumentedTest {
         .untilAsserted(() -> scenario.onActivity(activity -> assertNull(options(activity))));
   }
 
-  private static void awaitConfirmEnabled() {
+  private static void awaitConfirmEnabled(ActivityScenario<HiltTestActivity> scenario) {
     await()
         .atMost(Duration.ofSeconds(5))
         .untilAsserted(
-            () ->
-                onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(isEnabled())));
+            () -> {
+              scenario.onActivity(activity -> assertNotNull("options dialog", options(activity)));
+              onView(withText(R.string.confirm)).inRoot(isDialog()).check(matches(isEnabled()));
+            });
   }
 
   private static void waitFor(CountDownLatch latch) {
