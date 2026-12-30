@@ -76,6 +76,12 @@ public class OptionsDialogFragment extends DialogFragment {
   private static final String STATE_OCR_LANGUAGE = "picked_ocr_language";
 
   private static final String SAVED_EXPANDED = "expanded_sections";
+  private static final String SAVED_PROFILES = "profiles";
+  private static final String SAVED_SHOWN = "shown_settings";
+  private static final String SAVED_BOUND = "bound_settings";
+  private static final String SAVED_PREVIEW = "profile_preview";
+  private static final String SAVED_ACCESSIBILITY = "accessibility";
+  private static final String SAVED_PROTECT_SCREEN = "protect_screen";
 
   /**
    * The groups of the dialog, in workflow order. Each screen opens the dialog at its own group and
@@ -251,16 +257,16 @@ public class OptionsDialogFragment extends DialogFragment {
     int i = 0;
     for (Section s : expanded) names[i++] = s.name();
     outState.putStringArray(SAVED_EXPANDED, names);
+    outState.putBundle(SAVED_PROFILES, confirm.profiles.save());
     if (sheet != null && ocrPanel != null) {
       outState.putString(STATE_OCR_LANGUAGE, ocrPanel.pickedLanguage());
-      confirm.restoredDraft =
-          new OptionsConfirmViewModel.Draft(
-              dialogState(),
-              boundState,
-              bindContext instanceof ProfilePreviewContext,
-              cbAccessibility != null && cbAccessibility.isChecked(),
-              cbProtectScreen != null && cbProtectScreen.isChecked(),
-              ocrPanel.pickedLanguage());
+      outState.putString(SAVED_SHOWN, dialogState().toJson(null));
+      outState.putString(SAVED_BOUND, boundState.toJson(null));
+      outState.putBoolean(SAVED_PREVIEW, bindContext instanceof ProfilePreviewContext);
+      outState.putBoolean(
+          SAVED_ACCESSIBILITY, cbAccessibility != null && cbAccessibility.isChecked());
+      outState.putBoolean(
+          SAVED_PROTECT_SCREEN, cbProtectScreen != null && cbProtectScreen.isChecked());
     }
   }
 
@@ -549,6 +555,11 @@ public class OptionsDialogFragment extends DialogFragment {
   public void onCreate(@Nullable Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     confirm = new ViewModelProvider(this).get(OptionsConfirmViewModel.class);
+    if (confirm.profiles == null) {
+      confirm.profiles =
+          ProfilePicker.Draft.restore(
+              savedInstanceState != null ? savedInstanceState.getBundle(SAVED_PROFILES) : null);
+    }
     confirm.result().observe(this, this::onConfirmResult);
     confirm.deletion.observe(this, this::onDeleteResult);
     getChildFragmentManager()
@@ -772,9 +783,6 @@ public class OptionsDialogFragment extends DialogFragment {
                 exportPanel);
     bindControls(ctx);
     ocrPanel.setLanguageChoiceVisible(requestedSection() != Section.OCR);
-    if (savedInstanceState != null) {
-      ocrPanel.restorePickedLanguage(ctx, savedInstanceState.getString(STATE_OCR_LANGUAGE));
-    }
     libraryPanel.bind(ctx);
     if (cbLowLightPrompt != null) {
       cbLowLightPrompt.setChecked(prefs.getBoolean(BUNDLE_LOW_LIGHT_PROMPT, true));
@@ -783,14 +791,21 @@ public class OptionsDialogFragment extends DialogFragment {
       cbAccessibility.setChecked(prefs.getBoolean(BUNDLE_ACCESSIBILITY_MODE, false));
     }
     if (cbProtectScreen != null) cbProtectScreen.setChecked(ScreenProtection.isEnabled(ctx));
-    OptionsConfirmViewModel.Draft draft = confirm.restoredDraft;
-    if (draft != null) {
-      if (draft.profilePreview()) bindControls(new ProfilePreviewContext(ctx, draft.current()));
-      ocrPanel.restorePickedLanguage(ctx, draft.pickedOcrLanguage());
-      boundState = draft.bound();
-      if (cbAccessibility != null) cbAccessibility.setChecked(draft.accessibility());
-      if (cbProtectScreen != null) cbProtectScreen.setChecked(draft.protectScreen());
-      confirm.restoredDraft = null;
+    String shown = savedInstanceState != null ? savedInstanceState.getString(SAVED_SHOWN) : null;
+    if (shown != null) {
+      // The system fills the controls again with what they showed. Bind them to the same profile
+      // first, or Confirm would write its settings over those of the active one.
+      if (savedInstanceState.getBoolean(SAVED_PREVIEW)) {
+        bindControls(new ProfilePreviewContext(ctx, SettingsSnapshot.fromJson(shown)));
+      }
+      ocrPanel.restorePickedLanguage(ctx, savedInstanceState.getString(STATE_OCR_LANGUAGE));
+      boundState = SettingsSnapshot.fromJson(savedInstanceState.getString(SAVED_BOUND));
+      if (cbAccessibility != null) {
+        cbAccessibility.setChecked(savedInstanceState.getBoolean(SAVED_ACCESSIBILITY));
+      }
+      if (cbProtectScreen != null) {
+        cbProtectScreen.setChecked(savedInstanceState.getBoolean(SAVED_PROTECT_SCREEN));
+      }
     }
 
     cbSkip.setOnCheckedChangeListener((b, checked) -> dependencies.run());

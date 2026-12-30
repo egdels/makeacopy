@@ -29,14 +29,6 @@ import java.util.function.Function;
 
 /** Owns the active Confirm and its draft across configuration changes. */
 public final class OptionsConfirmViewModel extends ViewModel {
-  record Draft(
-      SettingsSnapshot current,
-      SettingsSnapshot bound,
-      boolean profilePreview,
-      boolean accessibility,
-      boolean protectScreen,
-      @Nullable String pickedOcrLanguage) {}
-
   record Selection(
       SettingsProfiles.Edits profiles,
       Map<SettingsCatalog.Setting, Object> settings,
@@ -49,9 +41,10 @@ public final class OptionsConfirmViewModel extends ViewModel {
 
   record Deletion(SettingsProfile profile, boolean activated, @Nullable RuntimeException error) {}
 
-  final ProfilePicker.Draft profiles = new ProfilePicker.Draft();
+  /** Set by the fragment, which can restore it when a new process has lost it. */
+  ProfilePicker.Draft profiles;
+
   final ExecutorService executor = Executors.newSingleThreadExecutor();
-  @Nullable Draft restoredDraft;
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final MutableLiveData<Result> result = new MutableLiveData<>();

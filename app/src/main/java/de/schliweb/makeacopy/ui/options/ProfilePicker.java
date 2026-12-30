@@ -11,6 +11,7 @@ package de.schliweb.makeacopy.ui.options;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -107,7 +108,11 @@ final class ProfilePicker {
   private final Host host;
   private final Handler main = new Handler(Looper.getMainLooper());
 
-  /** Selection and staged profile edits shared by recreated instances of the sheet. */
+  /**
+   * Selection and staged profile edits, shared by recreated instances of the sheet. They are part
+   * of its saved state too: the system restores what the controls showed after the process died,
+   * and that belongs to this selection.
+   */
   static final class Draft {
     private List<SettingsProfile> stored = List.of();
 
@@ -122,6 +127,41 @@ final class ProfilePicker {
 
     /** The live settings when the dialog was opened. */
     @Nullable private SettingsSnapshot opened;
+
+    private static final String PENDING = "pending";
+    private static final String KEPT = "kept";
+    private static final String CREATED = "created";
+    private static final String OPENED = "opened";
+
+    /** Everything but the stored profiles, which are read again. */
+    Bundle save() {
+      Bundle keptJson = new Bundle();
+      kept.forEach((id, snapshot) -> keptJson.putString(id, snapshot.toJson(null)));
+      Bundle names = new Bundle();
+      created.forEach(names::putString);
+      Bundle state = new Bundle();
+      state.putString(PENDING, pendingId);
+      state.putBundle(KEPT, keptJson);
+      state.putBundle(CREATED, names);
+      if (opened != null) state.putString(OPENED, opened.toJson(null));
+      return state;
+    }
+
+    /** The draft that {@link #save} wrote, or an empty one for {@code null}. */
+    static Draft restore(@Nullable Bundle state) {
+      Draft draft = new Draft();
+      if (state == null) return draft;
+      draft.pendingId = state.getString(PENDING);
+      Bundle keptJson = state.getBundle(KEPT);
+      for (String id : keptJson.keySet()) {
+        draft.kept.put(id, SettingsSnapshot.fromJson(keptJson.getString(id)));
+      }
+      Bundle names = state.getBundle(CREATED);
+      for (String id : names.keySet()) draft.created.put(id, names.getString(id));
+      String opened = state.getString(OPENED);
+      if (opened != null) draft.opened = SettingsSnapshot.fromJson(opened);
+      return draft;
+    }
   }
 
   /** A line of the menu: a stored profile or one made in this dialog. */

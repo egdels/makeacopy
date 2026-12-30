@@ -318,6 +318,36 @@ public class ProfileConfirmInstrumentedTest {
   }
 
   @Test
+  public void aPreviewSurvivesProcessDeath() {
+    // why: after the process died, for example behind the folder picker, the restored controls
+    //      showed the previewed profile while the row and Confirm meant the active one.
+    // catches: keeping the preview, the staged edits or a new profile only in the ViewModel.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
+      choose(scenario, "Receipts");
+      saveAs(scenario, "Trips");
+      onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
+
+      recreateAfterProcessDeath(scenario);
+
+      awaitLabel(scenario, "Trips");
+      onView(withId(R.id.dialog_checkbox_skip_ocr))
+          .inRoot(isDialog())
+          .check(matches(not(isChecked())));
+      onView(withId(R.id.dialog_checkbox_skip_cropping))
+          .inRoot(isDialog())
+          .check(matches(isChecked()));
+      assertLive(false, false);
+      confirm();
+      awaitClosed(scenario);
+      assertEquals("Trips", profiles.get(activeProfile()).name());
+      assertLive(false, true);
+      assertEquals("the staged edit", snapshot(true, false), stored(BOOKS));
+      assertEquals(snapshot(true, true), stored(RECEIPTS));
+    }
+  }
+
+  @Test
   public void aRenameThatOutlivesTheDialogIsSaved() {
     // catches: submitting another task to the executor that was shut down with the dialog, which
     // ends the process with a RejectedExecutionException.
