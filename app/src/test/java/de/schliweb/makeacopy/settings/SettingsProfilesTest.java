@@ -218,6 +218,21 @@ public class SettingsProfilesTest {
   }
 
   @Test
+  public void aNameIsTakenWhateverItsCase() {
+    // why: two entries that look the same, next to a delete that cannot be undone.
+    create("b", "Books", BOOKS);
+    create("r", "Receipts", RECEIPTS);
+
+    assertThrows(IllegalArgumentException.class, () -> create("x", " receipts", BOOKS));
+    assertThrows(IllegalArgumentException.class, () -> profiles.rename("b", "RECEIPTS"));
+    assertEquals(List.of("Books", "Receipts"), names());
+
+    // Its own name does not count
+    profiles.rename("r", "receipts");
+    assertEquals(List.of("Books", "receipts"), names());
+  }
+
+  @Test
   public void beingKilledDuringConfirmNeverMixesTwoProfiles() {
     // why: a mix of two profiles in the live settings is saved into the one being left on the next
     //      switch. Every write, before and after it reaches the disk, is a point to be killed at.
@@ -386,6 +401,7 @@ public class SettingsProfilesTest {
     assertEquals("the live settings stay", RECEIPTS, live());
     assertEquals(RECEIPTS, profiles.get(activeId()).snapshot());
     assertEquals("Default keeps its own", BOOKS, profiles.get("default").snapshot());
+    assertEquals(List.of("Default", "Default (2)"), names());
   }
 
   @Test

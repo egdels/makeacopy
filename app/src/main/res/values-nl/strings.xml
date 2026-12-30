@@ -98,7 +98,7 @@
     <string name="settings_profile_duplicate_title">Dupliceren</string>
     <string name="settings_profile_name_hint">Profielnaam</string>
     <string name="settings_profile_name_required">Voer een naam in</string>
-    <string name="settings_profile_copy_name">%1$s (kopie)</string>
+    <string name="settings_profile_name_taken">Er bestaat al een profiel met deze naam</string>
     <string name="settings_profile_delete_title">Profiel verwijderen?</string>
     <string name="settings_profile_delete_message">“%1$s” wordt verwijderd.</string>
     <string name="settings_profile_error_load">De opgeslagen profielen konden niet worden geladen</string>

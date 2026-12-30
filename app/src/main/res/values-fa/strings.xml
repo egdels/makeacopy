@@ -99,7 +99,7 @@
     <string name="settings_profile_duplicate_title">تکثیر</string>
     <string name="settings_profile_name_hint">نام نمایه</string>
     <string name="settings_profile_name_required">یک نام وارد کنید</string>
-    <string name="settings_profile_copy_name">رونوشت %1$s</string>
+    <string name="settings_profile_name_taken">نمایه‌ای با این نام از قبل وجود دارد</string>
     <string name="settings_profile_delete_title">نمایه حذف شود؟</string>
     <string name="settings_profile_delete_message">«%1$s» حذف خواهد شد.</string>
     <string name="settings_profile_error_load">بارگیری نمایه‌های ذخیره‌شده ممکن نشد</string>

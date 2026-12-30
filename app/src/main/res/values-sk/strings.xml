@@ -100,7 +100,7 @@
     <string name="settings_profile_duplicate_title">Duplikovať</string>
     <string name="settings_profile_name_hint">Názov profilu</string>
     <string name="settings_profile_name_required">Zadajte názov</string>
-    <string name="settings_profile_copy_name">%1$s (kópia)</string>
+    <string name="settings_profile_name_taken">Profil s týmto názvom už existuje</string>
     <string name="settings_profile_delete_title">Odstrániť profil?</string>
     <string name="settings_profile_delete_message">„%1$s“ sa odstráni.</string>
     <string name="settings_profile_error_load">Uložené profily sa nepodarilo načítať</string>

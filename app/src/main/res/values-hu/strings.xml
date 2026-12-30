@@ -97,7 +97,7 @@
     <string name="settings_profile_duplicate_title">Másolat készítése</string>
     <string name="settings_profile_name_hint">Profilnév</string>
     <string name="settings_profile_name_required">Adjon meg egy nevet</string>
-    <string name="settings_profile_copy_name">%1$s (másolat)</string>
+    <string name="settings_profile_name_taken">Már létezik ilyen nevű profil</string>
     <string name="settings_profile_delete_title">Törli a profilt?</string>
     <string name="settings_profile_delete_message">A(z) „%1$s” profil törlődik.</string>
     <string name="settings_profile_error_load">A mentett profilok nem tölthetők be</string>

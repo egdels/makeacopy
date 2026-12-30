@@ -95,7 +95,7 @@
     <string name="settings_profile_duplicate_title">ทำสำเนา</string>
     <string name="settings_profile_name_hint">ชื่อโปรไฟล์</string>
     <string name="settings_profile_name_required">ป้อนชื่อ</string>
-    <string name="settings_profile_copy_name">สำเนาของ %1$s</string>
+    <string name="settings_profile_name_taken">มีโปรไฟล์ชื่อนี้อยู่แล้ว</string>
     <string name="settings_profile_delete_title">ลบโปรไฟล์ไหม</string>
     <string name="settings_profile_delete_message">“%1$s”</string>
     <string name="settings_profile_error_load">โหลดโปรไฟล์ที่บันทึกไว้ไม่ได้</string>

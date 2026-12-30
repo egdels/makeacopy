@@ -25,7 +25,10 @@ import androidx.fragment.app.FragmentManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 import de.schliweb.makeacopy.R;
+import de.schliweb.makeacopy.settings.ProfileNames;
 import de.schliweb.makeacopy.utils.ui.DialogUtils;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Asks for the name of a settings profile. It can only be saved with a name that is acceptable; the
@@ -61,21 +64,28 @@ public final class ProfileNameDialogFragment extends DialogFragment {
   private static final String ARG_PURPOSE = "purpose";
   private static final String ARG_PROFILE_ID = "profile_id";
   private static final String ARG_INITIAL = "initial";
+  private static final String ARG_TAKEN = "taken";
   private static final String RESULT_NAME = "name";
 
   private TextInputLayout layout;
   private EditText input;
 
+  /**
+   * @param initial the proposed name
+   * @param taken the names of the other profiles
+   */
   static void show(
       @NonNull FragmentManager fm,
       @NonNull Purpose purpose,
       @Nullable String profileId,
-      @NonNull String initial) {
+      @NonNull String initial,
+      @NonNull List<String> taken) {
     if (fm.isStateSaved() || fm.findFragmentByTag(REQUEST_KEY) != null) return;
     Bundle args = new Bundle();
     args.putString(ARG_PURPOSE, purpose.name());
     args.putString(ARG_PROFILE_ID, profileId);
     args.putString(ARG_INITIAL, initial);
+    args.putStringArrayList(ARG_TAKEN, new ArrayList<>(taken));
     ProfileNameDialogFragment dialog = new ProfileNameDialogFragment();
     dialog.setArguments(args);
     dialog.showNow(fm, REQUEST_KEY);
@@ -127,7 +137,12 @@ public final class ProfileNameDialogFragment extends DialogFragment {
   }
 
   private void validate(boolean typed) {
-    String error = name().isEmpty() ? getString(R.string.settings_profile_name_required) : null;
+    List<String> taken = requireArguments().getStringArrayList(ARG_TAKEN);
+    String error = null;
+    if (name().isEmpty()) error = getString(R.string.settings_profile_name_required);
+    else if (taken != null && ProfileNames.isTaken(name(), taken)) {
+      error = getString(R.string.settings_profile_name_taken);
+    }
     if (typed) layout.setError(error);
     View save = ((AlertDialog) requireDialog()).getButton(AlertDialog.BUTTON_POSITIVE);
     if (save != null) save.setEnabled(error == null);

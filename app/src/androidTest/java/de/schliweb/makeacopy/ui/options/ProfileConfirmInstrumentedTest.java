@@ -297,6 +297,27 @@ public class ProfileConfirmInstrumentedTest {
   }
 
   @Test
+  public void theNameDialogRejectsATakenNameAndProposesAFreeOne() {
+    // catches: a check that is case-sensitive, or that only the store makes, after the dialog.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      menu(R.string.settings_profile_save_as);
+      nameField().perform(replaceText(" receipts"));
+      onView(withText(R.string.btn_save)).inRoot(isDialog()).check(matches(not(isEnabled())));
+      nameField().perform(replaceText("Receipts 2027"));
+      onView(withText(R.string.btn_save)).inRoot(isDialog()).check(matches(isEnabled()));
+      onView(withText(R.string.cancel)).inRoot(isDialog()).perform(click());
+
+      choose(scenario, "Receipts");
+      menu(R.string.settings_profile_duplicate);
+      nameField().check(matches(withText("Receipts (2)")));
+      onView(withText(R.string.btn_save)).inRoot(isDialog()).perform(click());
+      awaitLabel(scenario, "Receipts (2)");
+      menu(R.string.settings_profile_duplicate);
+      nameField().check(matches(withText("Receipts (3)")));
+    }
+  }
+
+  @Test
   public void aRenameThatOutlivesTheDialogIsSaved() {
     // catches: submitting another task to the executor that was shut down with the dialog, which
     // ends the process with a RejectedExecutionException.

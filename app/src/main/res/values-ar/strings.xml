@@ -96,7 +96,7 @@
     <string name="settings_profile_duplicate_title">تكرار</string>
     <string name="settings_profile_name_hint">اسم ملف التعريف</string>
     <string name="settings_profile_name_required">أدخل اسمًا</string>
-    <string name="settings_profile_copy_name">نسخة من %1$s</string>
+    <string name="settings_profile_name_taken">يوجد ملف تعريف بهذا الاسم بالفعل</string>
     <string name="settings_profile_delete_title">حذف ملف التعريف؟</string>
     <string name="settings_profile_delete_message">سيتم حذف «%1$s».</string>
     <string name="settings_profile_error_load">تعذّر تحميل ملفات التعريف المحفوظة</string>

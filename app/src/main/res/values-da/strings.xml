@@ -97,7 +97,7 @@
     <string name="settings_profile_duplicate_title">Dupliker</string>
     <string name="settings_profile_name_hint">Profilnavn</string>
     <string name="settings_profile_name_required">Indtast et navn</string>
-    <string name="settings_profile_copy_name">%1$s (kopi)</string>
+    <string name="settings_profile_name_taken">Der findes allerede en profil med dette navn</string>
     <string name="settings_profile_delete_title">Slet profil?</string>
     <string name="settings_profile_delete_message">»%1$s« bliver slettet.</string>
     <string name="settings_profile_error_load">De gemte profiler kunne ikke indlæses</string>

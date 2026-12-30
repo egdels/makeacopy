@@ -97,7 +97,7 @@
     <string name="settings_profile_duplicate_title">Duplicera</string>
     <string name="settings_profile_name_hint">Profilnamn</string>
     <string name="settings_profile_name_required">Ange ett namn</string>
-    <string name="settings_profile_copy_name">%1$s (kopia)</string>
+    <string name="settings_profile_name_taken">Det finns redan en profil med det namnet</string>
     <string name="settings_profile_delete_title">Ta bort profilen?</string>
     <string name="settings_profile_delete_message">”%1$s” tas bort.</string>
     <string name="settings_profile_error_load">Det gick inte att läsa in de sparade profilerna</string>

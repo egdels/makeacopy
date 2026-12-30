@@ -34,6 +34,7 @@ import de.schliweb.makeacopy.settings.SettingsCatalog;
 import de.schliweb.makeacopy.settings.SettingsProfile;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
 import de.schliweb.makeacopy.settings.SettingsSnapshot;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -190,7 +191,10 @@ public class ProfilePickerA11yTest {
 
     @Override
     public void askName(
-        ProfileNameDialogFragment.Purpose purpose, String profileId, String initial) {}
+        ProfileNameDialogFragment.Purpose purpose,
+        String profileId,
+        String initial,
+        List<String> taken) {}
 
     @Override
     public void offerDelete(ProfileDeleteDialogFragment.Offer offer) {}

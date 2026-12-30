@@ -92,7 +92,7 @@
     <string name="settings_profile_duplicate_title">创建副本</string>
     <string name="settings_profile_name_hint">配置文件名称</string>
     <string name="settings_profile_name_required">请输入名称</string>
-    <string name="settings_profile_copy_name">%1$s 副本</string>
+    <string name="settings_profile_name_taken">已存在同名的配置文件</string>
     <string name="settings_profile_delete_title">删除配置文件？</string>
     <string name="settings_profile_delete_message">将删除“%1$s”。</string>
     <string name="settings_profile_error_load">无法加载已保存的配置文件</string>

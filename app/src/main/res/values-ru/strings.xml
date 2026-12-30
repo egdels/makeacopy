@@ -98,7 +98,7 @@
     <string name="settings_profile_duplicate_title">Дублировать</string>
     <string name="settings_profile_name_hint">Название профиля</string>
     <string name="settings_profile_name_required">Введите название</string>
-    <string name="settings_profile_copy_name">%1$s (копия)</string>
+    <string name="settings_profile_name_taken">Профиль с таким названием уже существует</string>
     <string name="settings_profile_delete_title">Удалить профиль?</string>
     <string name="settings_profile_delete_message">Профиль «%1$s» будет удалён.</string>
     <string name="settings_profile_error_load">Не удалось загрузить сохранённые профили</string>

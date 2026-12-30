@@ -163,7 +163,8 @@ public final class SettingsProfiles {
       }
       if (id == null) {
         id = get(DEFAULT_ID) == null ? DEFAULT_ID : UUID.randomUUID().toString();
-        store(commits, new Edits(null, Map.of(id, live), Map.of(id, defaultName)), appVersion);
+        String name = ProfileNames.free(defaultName, namesOf(all));
+        store(commits, new Edits(null, Map.of(id, live), Map.of(id, name)), appVersion);
       }
       commits.commit(main(), Map.of(SettingsCatalog.PREF_ACTIVE_PROFILE_ID, id));
       return changed;
@@ -175,7 +176,7 @@ public final class SettingsProfiles {
    * active. Settings of a profile that has been deleted meanwhile are dropped.
    *
    * @param live the live settings to change; a {@code null} value unsets one
-   * @throws IllegalArgumentException if a new name is blank
+   * @throws IllegalArgumentException if a new name is blank or taken
    * @throws IllegalStateException if the target does not exist or the disk write fails; nothing is
    *     changed then
    */
@@ -194,12 +195,14 @@ public final class SettingsProfiles {
   /**
    * Gives a profile a new name; does nothing if the profile has been deleted.
    *
-   * @throws IllegalArgumentException if {@code name} is blank
+   * @throws IllegalArgumentException if {@code name} is blank or another profile has it
    */
   public void rename(@NonNull String id, @NonNull String name) {
     synchronized (LOCK) {
       if (get(id) == null) return;
-      String newName = requireName(name);
+      List<SettingsProfile> others = new ArrayList<>(list());
+      others.removeIf(profile -> profile.id().equals(id));
+      String newName = ProfileNames.require(name, namesOf(others));
       new PreferenceCommits()
           .commit(profiles(), Map.of(id + NAME, newName, id + UPDATED, clock.getAsLong()));
     }
@@ -252,6 +255,7 @@ public final class SettingsProfiles {
     long now = clock.getAsLong();
     Map<String, Object> rows = new HashMap<>();
     Map<String, Object> locations = new HashMap<>();
+    List<String> names = namesOf(list());
     edits
         .settings()
         .forEach(
@@ -260,7 +264,9 @@ public final class SettingsProfiles {
               String newName = edits.newNames().get(id);
               if (!stored && newName == null) return;
               if (!stored) {
-                rows.put(id + NAME, requireName(newName));
+                String name = ProfileNames.require(newName, names);
+                names.add(name);
+                rows.put(id + NAME, name);
                 rows.put(id + CREATED, now);
               }
               rows.put(id + SETTINGS, snapshot.portable().toJson(appVersion));
@@ -321,10 +327,10 @@ public final class SettingsProfiles {
     }
   }
 
-  private static String requireName(String name) {
-    String trimmed = name.trim();
-    if (trimmed.isEmpty()) throw new IllegalArgumentException("A profile needs a name");
-    return trimmed;
+  private static List<String> namesOf(List<SettingsProfile> profiles) {
+    List<String> names = new ArrayList<>();
+    for (SettingsProfile profile : profiles) names.add(profile.name());
+    return names;
   }
 
   private SharedPreferences main() {

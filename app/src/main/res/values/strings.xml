@@ -106,7 +106,7 @@
     <string name="settings_profile_duplicate_title">Duplicate profile</string>
     <string name="settings_profile_name_hint">Profile name</string>
     <string name="settings_profile_name_required">Enter a name</string>
-    <string name="settings_profile_copy_name">%1$s copy</string>
+    <string name="settings_profile_name_taken">A profile with this name already exists</string>
     <string name="settings_profile_delete_title">Delete profile?</string>
     <string name="settings_profile_delete_message">\u201c%1$s\u201d will be deleted.</string>
     <string name="settings_profile_error_load">Could not load the saved profiles</string>

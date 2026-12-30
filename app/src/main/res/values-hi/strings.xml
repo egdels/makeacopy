@@ -92,7 +92,7 @@
     <string name="settings_profile_duplicate_title">डुप्लिकेट बनाएँ</string>
     <string name="settings_profile_name_hint">प्रोफ़ाइल का नाम</string>
     <string name="settings_profile_name_required">कोई नाम दर्ज करें</string>
-    <string name="settings_profile_copy_name">%1$s (कॉपी)</string>
+    <string name="settings_profile_name_taken">इस नाम की प्रोफ़ाइल पहले से मौजूद है</string>
     <string name="settings_profile_delete_title">प्रोफ़ाइल हटाएँ?</string>
     <string name="settings_profile_delete_message">“%1$s” हटा दी जाएगी। आपकी मौजूदा सेटिंग्स जैसी हैं वैसी ही रहेंगी।.</string>
     <string name="settings_profile_error_load">सहेजी गई प्रोफ़ाइलें लोड नहीं हो सकीं</string>

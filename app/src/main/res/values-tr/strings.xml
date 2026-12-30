@@ -98,7 +98,7 @@
     <string name="settings_profile_duplicate_title">Çoğalt</string>
     <string name="settings_profile_name_hint">Profil adı</string>
     <string name="settings_profile_name_required">Bir ad girin</string>
-    <string name="settings_profile_copy_name">%1$s (kopya)</string>
+    <string name="settings_profile_name_taken">Bu adda bir profil zaten var</string>
     <string name="settings_profile_delete_title">Profil silinsin mi?</string>
     <string name="settings_profile_delete_message">“%1$s” silinecek.</string>
     <string name="settings_profile_error_load">Kayıtlı profiller yüklenemedi</string>

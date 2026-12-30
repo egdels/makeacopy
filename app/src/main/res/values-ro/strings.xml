@@ -98,7 +98,7 @@
     <string name="settings_profile_duplicate_title">Duplică</string>
     <string name="settings_profile_name_hint">Numele profilului</string>
     <string name="settings_profile_name_required">Introdu un nume</string>
-    <string name="settings_profile_copy_name">%1$s (copie)</string>
+    <string name="settings_profile_name_taken">Există deja un profil cu acest nume</string>
     <string name="settings_profile_delete_title">Ștergi profilul?</string>
     <string name="settings_profile_delete_message">„%1$s” va fi șters.</string>
     <string name="settings_profile_error_load">Profilurile salvate nu au putut fi încărcate</string>

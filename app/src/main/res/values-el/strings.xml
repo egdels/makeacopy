@@ -93,7 +93,7 @@
     <string name="settings_profile_duplicate_title">Δημιουργία αντιγράφου</string>
     <string name="settings_profile_name_hint">Όνομα προφίλ</string>
     <string name="settings_profile_name_required">Εισαγάγετε ένα όνομα</string>
-    <string name="settings_profile_copy_name">%1$s (αντίγραφο)</string>
+    <string name="settings_profile_name_taken">Υπάρχει ήδη προφίλ με αυτό το όνομα</string>
     <string name="settings_profile_delete_title">Διαγραφή προφίλ;</string>
     <string name="settings_profile_delete_message">Το «%1$s» θα διαγραφεί.</string>
     <string name="settings_profile_error_load">Δεν ήταν δυνατή η φόρτωση των αποθηκευμένων προφίλ</string>

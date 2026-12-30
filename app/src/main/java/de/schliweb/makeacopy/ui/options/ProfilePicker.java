@@ -26,6 +26,7 @@ import androidx.core.view.AccessibilityDelegateCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
 import de.schliweb.makeacopy.R;
+import de.schliweb.makeacopy.settings.ProfileNames;
 import de.schliweb.makeacopy.settings.SettingsCatalog;
 import de.schliweb.makeacopy.settings.SettingsProfile;
 import de.schliweb.makeacopy.settings.SettingsProfiles;
@@ -78,7 +79,10 @@ final class ProfilePicker {
 
     /** Asks for a name; the answer comes back through {@link #onNamed}. */
     void askName(
-        ProfileNameDialogFragment.Purpose purpose, @Nullable String profileId, String initial);
+        ProfileNameDialogFragment.Purpose purpose,
+        @Nullable String profileId,
+        String initial,
+        List<String> taken);
 
     /** Asks whether to delete a profile; a yes comes back through {@link #onDelete}. */
     void offerDelete(ProfileDeleteDialogFragment.Offer offer);
@@ -373,18 +377,31 @@ final class ProfilePicker {
   }
 
   private void saveAs() {
-    host.askName(ProfileNameDialogFragment.Purpose.SAVE_AS, null, "");
+    host.askName(ProfileNameDialogFragment.Purpose.SAVE_AS, null, "", namesExcept(null));
   }
 
   private void duplicate(Entry source) {
+    List<String> taken = namesExcept(null);
     host.askName(
         ProfileNameDialogFragment.Purpose.DUPLICATE,
         null,
-        ctx.getString(R.string.settings_profile_copy_name, source.name()));
+        ProfileNames.free(source.name(), taken),
+        taken);
   }
 
   private void rename(Entry profile) {
-    host.askName(ProfileNameDialogFragment.Purpose.RENAME, profile.id(), profile.name());
+    host.askName(
+        ProfileNameDialogFragment.Purpose.RENAME,
+        profile.id(),
+        profile.name(),
+        namesExcept(profile.id()));
+  }
+
+  /** The names in the menu, but for that of profile {@code id}. */
+  private List<String> namesExcept(@Nullable String id) {
+    List<String> names = new ArrayList<>();
+    for (Entry entry : entries()) if (!entry.id().equals(id)) names.add(entry.name());
+    return names;
   }
 
   void onNamed(ProfileNameDialogFragment.Answer answer) {
@@ -416,8 +433,13 @@ final class ProfilePicker {
   }
 
   private void renameTo(String id, String name) {
-    if (draft.created.replace(id, name) != null) refresh();
-    else load(() -> profiles.rename(id, name), R.string.settings_profile_error_rename, name);
+    if (draft.created.replace(id, name) != null) {
+      refresh();
+      return;
+    }
+    Entry profile = find(id);
+    String oldName = profile != null ? profile.name() : name;
+    load(() -> profiles.rename(id, name), R.string.settings_profile_error_rename, oldName);
   }
 
   private void delete(Entry profile) {

@@ -704,9 +704,10 @@ public class OptionsDialogFragment extends DialogFragment {
               public void askName(
                   ProfileNameDialogFragment.Purpose purpose,
                   @Nullable String profileId,
-                  String initial) {
+                  String initial,
+                  List<String> taken) {
                 ProfileNameDialogFragment.show(
-                    getChildFragmentManager(), purpose, profileId, initial);
+                    getChildFragmentManager(), purpose, profileId, initial, taken);
               }
 
               @Override

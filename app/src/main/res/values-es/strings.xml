@@ -101,7 +101,7 @@
     <string name="settings_profile_duplicate_title">Duplicar</string>
     <string name="settings_profile_name_hint">Nombre del perfil</string>
     <string name="settings_profile_name_required">Introduce un nombre</string>
-    <string name="settings_profile_copy_name">%1$s (copia)</string>
+    <string name="settings_profile_name_taken">Ya existe un perfil con este nombre</string>
     <string name="settings_profile_delete_title">¿Eliminar perfil?</string>
     <string name="settings_profile_delete_message">Se eliminará «%1$s».</string>
     <string name="settings_profile_error_load">No se pudieron cargar los perfiles guardados</string>
