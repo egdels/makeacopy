@@ -432,10 +432,13 @@ public class ProfileConfirmInstrumentedTest {
       } finally {
         release.countDown();
       }
+      // Awaitility would otherwise put its own handler in place of the one above
       await()
+          .dontCatchUncaughtExceptions()
           .atMost(Duration.ofSeconds(5))
           .untilAsserted(() -> assertEquals("Novels", profiles.get(BOOKS).name()));
       await()
+          .dontCatchUncaughtExceptions()
           .during(Duration.ofMillis(500))
           .atMost(Duration.ofSeconds(2))
           .untilAsserted(() -> assertNull(uncaught.get()));
