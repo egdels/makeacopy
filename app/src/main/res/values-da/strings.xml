@@ -98,7 +98,6 @@
     <string name="settings_profile_delete_title">Slet profil?</string>
     <string name="settings_profile_delete_message">»%1$s« bliver slettet.</string>
     <string name="settings_profile_error_load">De gemte profiler kunne ikke indlæses</string>
-    <string name="settings_profile_error_create">Profilen »%1$s« kunne ikke gemmes</string>
     <string name="settings_profile_error_rename">Profilen »%1$s« kunne ikke omdøbes</string>
     <string name="settings_profile_error_delete">Profilen »%1$s« kunne ikke slettes</string>
     <string name="settings_profile_error_save_left">De nuværende indstillinger kunne ikke gemmes i »%1$s«, så profilen blev ikke skiftet. Intet blev ændret.</string>

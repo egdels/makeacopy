@@ -100,7 +100,6 @@
     <string name="settings_profile_delete_title">Excluir perfil?</string>
     <string name="settings_profile_delete_message">“%1$s” será excluído.</string>
     <string name="settings_profile_error_load">Não foi possível carregar os perfis salvos</string>
-    <string name="settings_profile_error_create">Não foi possível salvar o perfil “%1$s”</string>
     <string name="settings_profile_error_rename">Não foi possível renomear o perfil “%1$s”</string>
     <string name="settings_profile_error_delete">Não foi possível excluir o perfil “%1$s”</string>
     <string name="settings_profile_error_save_left">Não foi possível salvar as configurações atuais em “%1$s”, então o perfil não foi trocado. Nada foi alterado.</string>

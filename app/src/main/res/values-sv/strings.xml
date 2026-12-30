@@ -98,7 +98,6 @@
     <string name="settings_profile_delete_title">Ta bort profilen?</string>
     <string name="settings_profile_delete_message">”%1$s” tas bort.</string>
     <string name="settings_profile_error_load">Det gick inte att läsa in de sparade profilerna</string>
-    <string name="settings_profile_error_create">Det gick inte att spara profilen ”%1$s”</string>
     <string name="settings_profile_error_rename">Det gick inte att byta namn på profilen ”%1$s”</string>
     <string name="settings_profile_error_delete">Det gick inte att ta bort profilen ”%1$s”</string>
     <string name="settings_profile_error_save_left">Det gick inte att spara de nuvarande inställningarna i ”%1$s”, så profilen byttes inte. Ingenting ändrades.</string>

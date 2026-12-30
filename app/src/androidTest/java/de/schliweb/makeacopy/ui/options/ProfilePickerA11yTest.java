@@ -112,7 +112,7 @@ public class ProfilePickerA11yTest {
   public void aChosenProfileIsNotAppliedYet() throws Exception {
     open(true);
 
-    instrumentation.runOnMainSync(() -> picker.choose(SettingsProfiles.of(ctx).get("p2")));
+    instrumentation.runOnMainSync(() -> picker.choose("p2"));
 
     assertEquals("Receipts", value.getText().toString());
     assertEquals(

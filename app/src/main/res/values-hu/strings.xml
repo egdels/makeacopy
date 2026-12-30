@@ -98,7 +98,6 @@
     <string name="settings_profile_delete_title">Törli a profilt?</string>
     <string name="settings_profile_delete_message">A(z) „%1$s” profil törlődik.</string>
     <string name="settings_profile_error_load">A mentett profilok nem tölthetők be</string>
-    <string name="settings_profile_error_create">A(z) „%1$s” profil nem menthető</string>
     <string name="settings_profile_error_rename">A(z) „%1$s” profil nem nevezhető át</string>
     <string name="settings_profile_error_delete">A(z) „%1$s” profil nem törölhető</string>
     <string name="settings_profile_error_save_left">A jelenlegi beállítások nem menthetők a(z) „%1$s” profilba, ezért a profil nem váltott. Semmi sem változott.</string>

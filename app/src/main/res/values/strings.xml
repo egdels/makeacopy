@@ -107,7 +107,6 @@
     <string name="settings_profile_delete_title">Delete profile?</string>
     <string name="settings_profile_delete_message">\u201c%1$s\u201d will be deleted.</string>
     <string name="settings_profile_error_load">Could not load the saved profiles</string>
-    <string name="settings_profile_error_create">Could not save the profile \u201c%1$s\u201d</string>
     <string name="settings_profile_error_rename">Could not rename the profile \u201c%1$s\u201d</string>
     <string name="settings_profile_error_delete">Could not delete the profile \u201c%1$s\u201d</string>
     <string name="settings_profile_error_confirm" tools:ignore="MissingTranslation">Could not save profile changes. Try confirming again.</string>

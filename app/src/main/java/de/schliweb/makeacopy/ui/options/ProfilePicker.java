@@ -38,7 +38,7 @@ import de.schliweb.makeacopy.settings.SettingsSnapshot;
 import de.schliweb.makeacopy.utils.ui.DialogUtils;
 import de.schliweb.makeacopy.utils.ui.UIUtils;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,10 +51,12 @@ import java.util.concurrent.ExecutorService;
  *
  * <p>Choosing a profile only loads its values into the dialog's controls; nothing is saved until
  * the dialog is confirmed, and Cancel leaves everything as it was. The same goes for the profile a
- * "Save as" creates: it becomes the active one on Confirm. Renaming and deleting act on the stored
- * profiles at once.
+ * "Save as" or "Duplicate" makes: it is stored, and becomes the active one, on Confirm. Renaming
+ * and deleting act on the stored profiles at once.
  *
- * <p>Edits to profiles left in the picker are staged and written together on Confirm.
+ * <p>Edits to a profile left by choosing another one are staged and written together on Confirm.
+ * "Save as" and "Duplicate" take the edits with them: the profile they start from stays as it was
+ * when the dialog opened.
  *
  * <p>Outside the camera screen ({@code switchable == false}) the row only names the active profile,
  * because switching changes the Scan and Camera settings, which the later screens must not touch
@@ -102,10 +104,23 @@ final class ProfilePicker {
 
   /** Selection and staged profile edits shared by recreated instances of the sheet. */
   static final class Draft {
-    private List<SettingsProfile> list = Collections.emptyList();
+    private List<SettingsProfile> stored = List.of();
+
+    /** The profile the controls show, unless they show the saved settings. */
     @Nullable private String pendingId;
+
+    /** The settings to save on Confirm, by profile id. */
     private final Map<String, SettingsSnapshot> kept = new LinkedHashMap<>();
+
+    /** The names of the profiles made in this dialog, by id. Their settings are kept as well. */
+    private final Map<String, String> created = new LinkedHashMap<>();
+
+    /** The live settings when the dialog was opened. */
+    @Nullable private SettingsSnapshot opened;
   }
+
+  /** A line of the menu: a stored profile or one made in this dialog. */
+  private record Entry(String id, String name) {}
 
   private final Draft draft;
   private boolean destroyed;
@@ -141,6 +156,7 @@ final class ProfilePicker {
     this.appVersion = appVersion;
     this.host = host;
     this.draft = draft;
+    if (draft.opened == null) draft.opened = SettingsSnapshot.capture(this::prefs);
     row.setClickable(switchable);
     row.setFocusable(switchable);
     // A screen reader reads the row as one item ("Profile, Books"), even where it cannot be tapped.
@@ -180,7 +196,7 @@ final class ProfilePicker {
       if (left != null) writes.putIfAbsent(left, SettingsSnapshot.capture(this::prefs));
       writes.put(target, host.dialogState());
     }
-    return new SettingsProfiles.Edits(target, writes, Map.of());
+    return new SettingsProfiles.Edits(target, writes, Map.copyOf(draft.created));
   }
 
   private SharedPreferences prefs(String file) {
@@ -205,8 +221,11 @@ final class ProfilePicker {
           main.post(
               () -> {
                 if (destroyed) return;
-                draft.list = all;
-                if (changed && draft.pendingId == null) host.showSaved();
+                draft.stored = all;
+                if (changed) {
+                  draft.opened = SettingsSnapshot.capture(this::prefs);
+                  if (draft.pendingId == null) host.showSaved();
+                }
                 refresh();
                 // From now on a screen reader reads out the name when it changes; set only after
                 // the first fill, which would otherwise be announced as the dialog opens
@@ -217,19 +236,33 @@ final class ProfilePicker {
 
   /** The profile whose values the controls were loaded from, if any. */
   @Nullable
-  private SettingsProfile shown() {
+  private Entry shown() {
     return find(draft.pendingId != null ? draft.pendingId : activeId());
   }
 
   @Nullable
-  private SettingsProfile find(@Nullable String id) {
-    if (id == null) return null;
-    for (SettingsProfile p : draft.list) if (p.id().equals(id)) return p;
+  private Entry find(@Nullable String id) {
+    for (Entry entry : entries()) if (entry.id().equals(id)) return entry;
     return null;
   }
 
+  @Nullable
+  private SettingsProfile findStored(String id) {
+    for (SettingsProfile profile : draft.stored) if (profile.id().equals(id)) return profile;
+    return null;
+  }
+
+  /** Everything the menu offers, in its order. */
+  private List<Entry> entries() {
+    List<Entry> entries = new ArrayList<>();
+    for (SettingsProfile p : draft.stored) entries.add(new Entry(p.id(), p.name()));
+    draft.created.forEach((id, name) -> entries.add(new Entry(id, name)));
+    entries.sort(Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
+    return entries;
+  }
+
   private void refresh() {
-    SettingsProfile shown = shown();
+    Entry shown = shown();
     // Elsewhere than the camera screen the row exists only to say which profile is active
     row.setVisibility(shown != null ? View.VISIBLE : View.GONE);
     value.setText(shown != null ? shown.name() : ctx.getString(R.string.settings_profile_default));
@@ -246,24 +279,20 @@ final class ProfilePicker {
     if (!row.isEnabled()) return;
     PopupMenu popup = new PopupMenu(ctx, row);
     Menu menu = popup.getMenu();
-    SettingsProfile shown = shown();
-    for (int i = 0; i < draft.list.size(); i++) {
-      SettingsProfile p = draft.list.get(i);
-      menu.add(GROUP_PROFILES, i, i, p.name())
-          .setChecked(shown != null && p.id().equals(shown.id()));
+    Entry shown = shown();
+    List<Entry> entries = entries();
+    for (int i = 0; i < entries.size(); i++) {
+      Entry entry = entries.get(i);
+      menu.add(GROUP_PROFILES, i, i, entry.name()).setChecked(entry.equals(shown));
     }
     menu.setGroupCheckable(GROUP_PROFILES, true, true);
-    menu.add(GROUP_ACTIONS, ACTION_SAVE_AS, draft.list.size(), R.string.settings_profile_save_as);
+    int order = entries.size();
+    menu.add(GROUP_ACTIONS, ACTION_SAVE_AS, order++, R.string.settings_profile_save_as);
     if (shown != null) {
-      menu.add(
-          GROUP_ACTIONS, ACTION_RENAME, draft.list.size() + 1, R.string.settings_profile_rename);
-      menu.add(
-          GROUP_ACTIONS,
-          ACTION_DUPLICATE,
-          draft.list.size() + 2,
-          R.string.settings_profile_duplicate);
-      menu.add(
-          GROUP_ACTIONS, ACTION_DELETE, draft.list.size() + 3, R.string.settings_profile_delete);
+      menu.add(GROUP_ACTIONS, ACTION_RENAME, order++, R.string.settings_profile_rename);
+      menu.add(GROUP_ACTIONS, ACTION_DUPLICATE, order++, R.string.settings_profile_duplicate);
+      menu.add(GROUP_ACTIONS, ACTION_DELETE, order, R.string.settings_profile_delete)
+          .setEnabled(canDelete(shown.id()));
     }
     popup.setOnMenuItemClickListener(
         item -> {
@@ -272,28 +301,35 @@ final class ProfilePicker {
           else if (id == ACTION_RENAME && shown != null) rename(shown);
           else if (id == ACTION_DUPLICATE && shown != null) duplicate(shown);
           else if (id == ACTION_DELETE && shown != null) delete(shown);
-          else if (id >= 0 && id < draft.list.size()) choose(draft.list.get(id));
+          else if (id >= 0 && id < entries.size()) choose(entries.get(id).id());
           return true;
         });
     popup.show();
   }
 
+  /** The last stored profile stays; one that is not stored yet can always be dropped. */
+  private boolean canDelete(String id) {
+    return draft.created.containsKey(id) || draft.stored.size() > 1;
+  }
+
   @VisibleForTesting
-  void choose(SettingsProfile profile) {
-    SettingsProfile shown = shown();
-    if (shown != null && shown.id().equals(profile.id())) return;
+  void choose(String id) {
+    Entry shown = shown();
+    if (shown != null && shown.id().equals(id)) return;
     SettingsSnapshot stored = null;
-    if (!draft.kept.containsKey(profile.id()) && !profile.id().equals(activeId())) {
+    if (!draft.kept.containsKey(id) && !id.equals(activeId())) {
+      SettingsProfile profile = findStored(id);
+      if (profile == null) return;
       try {
         stored = profile.snapshot();
       } catch (IllegalArgumentException e) {
-        Log.w(TAG, "Profile " + profile.id() + " has unreadable settings", e);
-        showDamaged(profile, e);
+        Log.w(TAG, "Profile " + id + " has unreadable settings", e);
+        showDamaged(find(id), e);
         return;
       }
     }
     if (shown != null && host.edited()) draft.kept.put(shown.id(), host.dialogState());
-    show(profile.id(), stored);
+    show(id, stored);
   }
 
   /**
@@ -324,63 +360,57 @@ final class ProfilePicker {
     askName(R.string.settings_profile_save_as, "", this::createFromDialog);
   }
 
-  private void duplicate(SettingsProfile source) {
+  private void duplicate(Entry source) {
     askName(
         R.string.settings_profile_duplicate,
         ctx.getString(R.string.settings_profile_copy_name, source.name()),
         this::createFromDialog);
   }
 
-  /** Saves what the dialog shows as a new profile, to become the active one on Confirm. */
+  /** Makes a new profile of what the dialog shows, to be stored and activated on Confirm. */
   private void createFromDialog(String name) {
+    if (destroyed || !row.isEnabled()) return;
     SettingsSnapshot state = host.dialogState();
-    SettingsProfile previous = shown();
+    Entry source = shown();
+    if (source != null && !draft.created.containsKey(source.id())) restoreOpened(source.id());
+    String id = UUID.randomUUID().toString();
+    draft.created.put(id, name);
+    draft.kept.put(id, state);
+    // Shown like a chosen profile, so that what is changed before Confirm (the inbox folder, which
+    // is saved as soon as it is picked) goes to the new profile and not to the one being left
+    show(id, null);
+  }
+
+  /** Drops the edits made to a stored profile since the dialog was opened. */
+  private void restoreOpened(String id) {
+    draft.kept.remove(id);
+    // The inbox options of the active profile are saved as they are changed, not on Confirm
+    if (id.equals(activeId()) && !SettingsSnapshot.capture(this::prefs).equals(draft.opened)) {
+      draft.kept.put(id, draft.opened);
+    }
+  }
+
+  private void rename(Entry profile) {
+    askName(R.string.settings_profile_rename, profile.name(), name -> renameTo(profile, name));
+  }
+
+  private void renameTo(Entry profile, String name) {
+    if (draft.created.replace(profile.id(), name) != null) {
+      refresh();
+      return;
+    }
     io.execute(
         () -> {
           try {
-            String id = UUID.randomUUID().toString();
-            profiles.confirm(
-                new SettingsProfiles.Edits(null, Map.of(id, state), Map.of(id, name)),
-                Map.of(),
-                appVersion);
-            List<SettingsProfile> all = profiles.list();
-            main.post(
-                () -> {
-                  if (destroyed) return;
-                  draft.list = all;
-                  if (!row.isEnabled()) return;
-                  if (previous != null) draft.kept.put(previous.id(), state);
-                  draft.pendingId = id;
-                  // Show it like a chosen profile, so that what is changed before Confirm (the
-                  // inbox folder, which is saved as soon as it is picked) goes to the new
-                  // profile and not to the one being left
-                  host.showProfile(state);
-                  refresh();
-                });
+            profiles.rename(profile.id(), name);
           } catch (RuntimeException e) {
-            main.post(() -> fail(R.string.settings_profile_error_create, name, e));
+            main.post(() -> fail(R.string.settings_profile_error_rename, profile.name(), e));
           }
+          reload();
         });
   }
 
-  private void rename(SettingsProfile profile) {
-    askName(
-        R.string.settings_profile_rename,
-        profile.name(),
-        name ->
-            io.execute(
-                () -> {
-                  try {
-                    profiles.rename(profile.id(), name);
-                  } catch (RuntimeException e) {
-                    main.post(
-                        () -> fail(R.string.settings_profile_error_rename, profile.name(), e));
-                  }
-                  reload();
-                }));
-  }
-
-  private void delete(SettingsProfile profile) {
+  private void delete(Entry profile) {
     AlertDialog dialog =
         new MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.settings_profile_delete_title)
@@ -388,13 +418,19 @@ final class ProfilePicker {
                 withDiscardWarning(
                     profile,
                     ctx.getString(R.string.settings_profile_delete_message, profile.name())))
-            .setPositiveButton(R.string.delete, (d, w) -> host.deleteProfile(profile))
+            .setPositiveButton(R.string.delete, (d, w) -> deleteNow(profile.id()))
             .setNegativeButton(R.string.cancel, null)
             .create();
     showWithContrast(dialog);
   }
 
-  private String withDiscardWarning(SettingsProfile profile, String message) {
+  private void deleteNow(String id) {
+    SettingsProfile stored = findStored(id);
+    if (stored != null) host.deleteProfile(stored);
+    else deleted(id);
+  }
+
+  private String withDiscardWarning(Entry profile, String message) {
     if (profile.id().equals(activeId())
         && (host.edited()
             || draft.kept.keySet().stream().anyMatch(id -> !id.equals(profile.id())))) {
@@ -404,8 +440,9 @@ final class ProfilePicker {
   }
 
   void deleted(String id) {
-    draft.list = new ArrayList<>(draft.list);
-    draft.list.removeIf(profile -> id.equals(profile.id()));
+    draft.stored = new ArrayList<>(draft.stored);
+    draft.stored.removeIf(profile -> id.equals(profile.id()));
+    draft.created.remove(id);
     draft.kept.remove(id);
     if (id.equals(draft.pendingId)) {
       String active = activeId();
@@ -423,19 +460,19 @@ final class ProfilePicker {
    * Says that a profile's stored settings cannot be read. Such a profile can never be chosen, so
    * the dialog offers to delete it, and "Details" shows why it was rejected.
    */
-  private void showDamaged(SettingsProfile profile, Exception error) {
+  private void showDamaged(Entry profile, Exception error) {
     String summary =
         withDiscardWarning(profile, ctx.getString(R.string.settings_profile_damaged_message));
     AlertDialog dialog =
         new MaterialAlertDialogBuilder(ctx)
             .setTitle(ctx.getString(R.string.settings_profile_damaged_title, profile.name()))
             .setMessage(summary)
-            .setPositiveButton(R.string.delete, (d, w) -> host.deleteProfile(profile))
+            .setPositiveButton(R.string.delete, (d, w) -> deleteNow(profile.id()))
             .setNeutralButton(R.string.settings_profile_details, null)
             .setNegativeButton(R.string.cancel, null)
             .create();
     showWithContrast(dialog);
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(draft.list.size() > 1);
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(canDelete(profile.id()));
     // Set after show(): the default handler would dismiss instead of revealing the details
     View details = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
     details.setOnClickListener(

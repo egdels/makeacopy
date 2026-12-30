@@ -98,7 +98,6 @@
     <string name="settings_profile_delete_title">Usunąć profil?</string>
     <string name="settings_profile_delete_message">Profil „%1$s” zostanie usunięty.</string>
     <string name="settings_profile_error_load">Nie udało się wczytać zapisanych profili</string>
-    <string name="settings_profile_error_create">Nie udało się zapisać profilu „%1$s”</string>
     <string name="settings_profile_error_rename">Nie udało się zmienić nazwy profilu „%1$s”</string>
     <string name="settings_profile_error_delete">Nie udało się usunąć profilu „%1$s”</string>
     <string name="settings_profile_error_save_left">Nie udało się zapisać bieżących ustawień w profilu „%1$s”, więc profil nie został przełączony. Nic nie zostało zmienione.</string>

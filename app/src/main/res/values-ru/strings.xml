@@ -99,7 +99,6 @@
     <string name="settings_profile_delete_title">Удалить профиль?</string>
     <string name="settings_profile_delete_message">Профиль «%1$s» будет удалён.</string>
     <string name="settings_profile_error_load">Не удалось загрузить сохранённые профили</string>
-    <string name="settings_profile_error_create">Не удалось сохранить профиль «%1$s»</string>
     <string name="settings_profile_error_rename">Не удалось переименовать профиль «%1$s»</string>
     <string name="settings_profile_error_delete">Не удалось удалить профиль «%1$s»</string>
     <string name="settings_profile_error_save_left">Не удалось сохранить текущие настройки в «%1$s», поэтому профиль не был переключён. Ничего не изменено.</string>

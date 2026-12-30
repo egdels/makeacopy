@@ -100,7 +100,6 @@
     <string name="settings_profile_delete_title">نمایه حذف شود؟</string>
     <string name="settings_profile_delete_message">«%1$s» حذف خواهد شد.</string>
     <string name="settings_profile_error_load">بارگیری نمایه‌های ذخیره‌شده ممکن نشد</string>
-    <string name="settings_profile_error_create">ذخیرهٔ نمایهٔ «%1$s» ممکن نشد</string>
     <string name="settings_profile_error_rename">تغییر نام نمایهٔ «%1$s» ممکن نشد</string>
     <string name="settings_profile_error_delete">حذف نمایهٔ «%1$s» ممکن نشد</string>
     <string name="settings_profile_error_save_left">ذخیرهٔ تنظیمات فعلی در «%1$s» ممکن نشد، بنابراین نمایه عوض نشد. چیزی تغییر نکرد.</string>

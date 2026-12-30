@@ -101,7 +101,6 @@
     <string name="settings_profile_delete_title">Odstrániť profil?</string>
     <string name="settings_profile_delete_message">„%1$s“ sa odstráni.</string>
     <string name="settings_profile_error_load">Uložené profily sa nepodarilo načítať</string>
-    <string name="settings_profile_error_create">Profil „%1$s“ sa nepodarilo uložiť</string>
     <string name="settings_profile_error_rename">Profil „%1$s“ sa nepodarilo premenovať</string>
     <string name="settings_profile_error_delete">Profil „%1$s“ sa nepodarilo odstrániť</string>
     <string name="settings_profile_error_save_left">Aktuálne nastavenia sa nepodarilo uložiť do „%1$s“, preto sa profil neprepol. Nič sa nezmenilo.</string>

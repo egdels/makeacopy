@@ -100,7 +100,6 @@
     <string name="settings_profile_delete_title">Supprimer le profil ?</string>
     <string name="settings_profile_delete_message">« %1$s » sera supprimé.</string>
     <string name="settings_profile_error_load">Impossible de charger les profils enregistrés</string>
-    <string name="settings_profile_error_create">Impossible d’enregistrer le profil « %1$s »</string>
     <string name="settings_profile_error_rename">Impossible de renommer le profil « %1$s »</string>
     <string name="settings_profile_error_delete">Impossible de supprimer le profil « %1$s »</string>
     <string name="settings_profile_error_save_left">Impossible d’enregistrer les paramètres actuels dans « %1$s », le profil n’a donc pas été changé. Rien n’a été modifié.</string>

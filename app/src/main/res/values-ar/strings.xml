@@ -97,7 +97,6 @@
     <string name="settings_profile_delete_title">حذف ملف التعريف؟</string>
     <string name="settings_profile_delete_message">سيتم حذف «%1$s».</string>
     <string name="settings_profile_error_load">تعذّر تحميل ملفات التعريف المحفوظة</string>
-    <string name="settings_profile_error_create">تعذّر حفظ ملف التعريف «%1$s»</string>
     <string name="settings_profile_error_rename">تعذّرت إعادة تسمية ملف التعريف «%1$s»</string>
     <string name="settings_profile_error_delete">تعذّر حذف ملف التعريف «%1$s»</string>
     <string name="settings_profile_error_save_left">تعذّر حفظ الإعدادات الحالية في «%1$s»، لذلك لم يتم تبديل ملف التعريف. لم يتغير شيء.</string>

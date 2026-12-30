@@ -99,7 +99,6 @@
     <string name="settings_profile_delete_title">Profiel verwijderen?</string>
     <string name="settings_profile_delete_message">“%1$s” wordt verwijderd.</string>
     <string name="settings_profile_error_load">De opgeslagen profielen konden niet worden geladen</string>
-    <string name="settings_profile_error_create">Het profiel “%1$s” kon niet worden opgeslagen</string>
     <string name="settings_profile_error_rename">De naam van het profiel “%1$s” kon niet worden gewijzigd</string>
     <string name="settings_profile_error_delete">Het profiel “%1$s” kon niet worden verwijderd</string>
     <string name="settings_profile_error_save_left">De huidige instellingen konden niet in “%1$s” worden opgeslagen, dus is het profiel niet gewisseld. Er is niets gewijzigd.</string>

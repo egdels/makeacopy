@@ -94,7 +94,6 @@
     <string name="settings_profile_delete_title">Διαγραφή προφίλ;</string>
     <string name="settings_profile_delete_message">Το «%1$s» θα διαγραφεί.</string>
     <string name="settings_profile_error_load">Δεν ήταν δυνατή η φόρτωση των αποθηκευμένων προφίλ</string>
-    <string name="settings_profile_error_create">Δεν ήταν δυνατή η αποθήκευση του προφίλ «%1$s»</string>
     <string name="settings_profile_error_rename">Δεν ήταν δυνατή η μετονομασία του προφίλ «%1$s»</string>
     <string name="settings_profile_error_delete">Δεν ήταν δυνατή η διαγραφή του προφίλ «%1$s»</string>
     <string name="settings_profile_error_save_left">Δεν ήταν δυνατή η αποθήκευση των τρεχουσών ρυθμίσεων στο «%1$s», γι’ αυτό το προφίλ δεν άλλαξε. Δεν έγινε καμία αλλαγή.</string>

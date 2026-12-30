@@ -93,7 +93,6 @@
     <string name="settings_profile_delete_title">删除配置文件？</string>
     <string name="settings_profile_delete_message">将删除“%1$s”。</string>
     <string name="settings_profile_error_load">无法加载已保存的配置文件</string>
-    <string name="settings_profile_error_create">无法保存配置文件“%1$s”</string>
     <string name="settings_profile_error_rename">无法重命名配置文件“%1$s”</string>
     <string name="settings_profile_error_delete">无法删除配置文件“%1$s”</string>
     <string name="settings_profile_error_save_left">无法将当前设置保存到“%1$s”，因此未切换配置文件。未做任何更改。</string>

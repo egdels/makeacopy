@@ -98,7 +98,6 @@
     <string name="settings_profile_delete_title">Slette profilen?</string>
     <string name="settings_profile_delete_message">«%1$s» blir slettet.</string>
     <string name="settings_profile_error_load">Kunne ikke laste inn de lagrede profilene</string>
-    <string name="settings_profile_error_create">Kunne ikke lagre profilen «%1$s»</string>
     <string name="settings_profile_error_rename">Kunne ikke gi profilen «%1$s» nytt navn</string>
     <string name="settings_profile_error_delete">Kunne ikke slette profilen «%1$s»</string>
     <string name="settings_profile_error_save_left">Kunne ikke lagre de gjeldende innstillingene i «%1$s», så profilen ble ikke byttet. Ingenting ble endret.</string>

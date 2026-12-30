@@ -102,7 +102,6 @@
     <string name="settings_profile_delete_title">¿Eliminar perfil?</string>
     <string name="settings_profile_delete_message">Se eliminará «%1$s».</string>
     <string name="settings_profile_error_load">No se pudieron cargar los perfiles guardados</string>
-    <string name="settings_profile_error_create">No se pudo guardar el perfil «%1$s»</string>
     <string name="settings_profile_error_rename">No se pudo cambiar el nombre del perfil «%1$s»</string>
     <string name="settings_profile_error_delete">No se pudo eliminar el perfil «%1$s»</string>
     <string name="settings_profile_error_save_left">No se pudo guardar la configuración actual en «%1$s», así que no se cambió de perfil. No se modificó nada.</string>

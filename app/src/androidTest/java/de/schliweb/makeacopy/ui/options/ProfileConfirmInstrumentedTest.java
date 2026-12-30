@@ -233,6 +233,70 @@ public class ProfileConfirmInstrumentedTest {
   }
 
   @Test
+  public void editThenSaveAsKeepsTheSourceAsItWasOpened() {
+    // why: "Save as" is how someone keeps the old settings and the edited ones.
+    // catches: staging the edited state for the profile being left as well.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
+      saveAs(scenario, "Trips");
+      confirm();
+      awaitClosed(scenario);
+
+      assertEquals("Trips", profiles.get(activeProfile()).name());
+      assertEquals(snapshot(true, false), stored(activeProfile()));
+      assertLive(true, false);
+      assertEquals(SettingsSnapshot.defaults(), stored(BOOKS));
+    }
+  }
+
+  @Test
+  public void saveAsThenEditKeepsTheSourceAsItWasOpened() {
+    // catches: edits made after "Save as" going to the source, or missing from the new profile.
+    // The source is a previewed profile here, whose edits are staged, not live.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      choose(scenario, "Forms");
+      onView(withId(R.id.dialog_checkbox_skip_ocr)).inRoot(isDialog()).perform(click());
+      saveAs(scenario, "Trips");
+      onView(withId(R.id.dialog_checkbox_skip_cropping)).inRoot(isDialog()).perform(click());
+      confirm();
+      awaitClosed(scenario);
+
+      assertEquals("Trips", profiles.get(activeProfile()).name());
+      assertEquals(snapshot(true, true), stored(activeProfile()));
+      assertEquals(SettingsSnapshot.defaults(), stored(FORMS));
+      assertEquals(SettingsSnapshot.defaults(), stored(BOOKS));
+    }
+  }
+
+  @Test
+  public void cancelAfterSaveAsLeavesNoProfile() {
+    // catches: storing the new profile before Confirm.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      saveAs(scenario, "Trips");
+      onView(withText(R.string.cancel)).inRoot(isDialog()).perform(click());
+      awaitClosed(scenario);
+      showOptions(scenario);
+      awaitLabel(scenario, "Books");
+      assertEquals(List.of("Books", "Forms", "Receipts"), names());
+    }
+  }
+
+  @Test
+  public void theOnlyProfileCannotBeDeleted() {
+    // catches: an entry that is enabled and ends in an error, or one that is missing.
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      openMenu();
+      checkDeleteEntry(true);
+    }
+    profiles.delete(FORMS);
+    profiles.delete(RECEIPTS);
+    try (ActivityScenario<HiltTestActivity> scenario = openOptions("Books")) {
+      openMenu();
+      checkDeleteEntry(false);
+    }
+  }
+
+  @Test
   public void editsOfDeviceSettingsOutliveAChosenProfile() {
     // why: retention and the flashlight prompt share the sheet with the profile settings, but
     //      belong to no profile.

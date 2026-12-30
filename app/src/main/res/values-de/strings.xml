@@ -99,7 +99,6 @@
     <string name="settings_profile_delete_title">Profil löschen?</string>
     <string name="settings_profile_delete_message">„%1$s“ wird gelöscht.</string>
     <string name="settings_profile_error_load">Die gespeicherten Profile konnten nicht geladen werden</string>
-    <string name="settings_profile_error_create">Das Profil „%1$s“ konnte nicht gespeichert werden</string>
     <string name="settings_profile_error_rename">Das Profil „%1$s“ konnte nicht umbenannt werden</string>
     <string name="settings_profile_error_delete">Das Profil „%1$s“ konnte nicht gelöscht werden</string>
     <string name="settings_profile_error_save_left">Die aktuellen Einstellungen konnten nicht in „%1$s“ gespeichert werden, daher wurde das Profil nicht gewechselt. Es wurde nichts geändert.</string>

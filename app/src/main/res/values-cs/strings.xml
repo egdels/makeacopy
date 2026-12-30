@@ -100,7 +100,6 @@
     <string name="settings_profile_delete_title">Smazat profil?</string>
     <string name="settings_profile_delete_message">„%1$s“ bude smazán.</string>
     <string name="settings_profile_error_load">Uložené profily se nepodařilo načíst</string>
-    <string name="settings_profile_error_create">Profil „%1$s“ se nepodařilo uložit</string>
     <string name="settings_profile_error_rename">Profil „%1$s“ se nepodařilo přejmenovat</string>
     <string name="settings_profile_error_delete">Profil „%1$s“ se nepodařilo smazat</string>
     <string name="settings_profile_error_save_left">Aktuální nastavení se nepodařilo uložit do „%1$s“, proto se profil nepřepnul. Nic se nezměnilo.</string>

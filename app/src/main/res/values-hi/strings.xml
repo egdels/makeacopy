@@ -93,7 +93,6 @@
     <string name="settings_profile_delete_title">प्रोफ़ाइल हटाएँ?</string>
     <string name="settings_profile_delete_message">“%1$s” हटा दी जाएगी। आपकी मौजूदा सेटिंग्स जैसी हैं वैसी ही रहेंगी।.</string>
     <string name="settings_profile_error_load">सहेजी गई प्रोफ़ाइलें लोड नहीं हो सकीं</string>
-    <string name="settings_profile_error_create">प्रोफ़ाइल “%1$s” सहेजी नहीं जा सकी</string>
     <string name="settings_profile_error_rename">प्रोफ़ाइल “%1$s” का नाम नहीं बदला जा सका</string>
     <string name="settings_profile_error_delete">प्रोफ़ाइल “%1$s” हटाई नहीं जा सकी</string>
     <string name="settings_profile_error_save_left">मौजूदा सेटिंग्स “%1$s” में सहेजी नहीं जा सकीं, इसलिए प्रोफ़ाइल नहीं बदली गई। कुछ भी नहीं बदला।</string>

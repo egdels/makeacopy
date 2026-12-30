@@ -99,7 +99,6 @@
     <string name="settings_profile_delete_title">Profil silinsin mi?</string>
     <string name="settings_profile_delete_message">“%1$s” silinecek.</string>
     <string name="settings_profile_error_load">Kayıtlı profiller yüklenemedi</string>
-    <string name="settings_profile_error_create">“%1$s” profili kaydedilemedi</string>
     <string name="settings_profile_error_rename">“%1$s” profili yeniden adlandırılamadı</string>
     <string name="settings_profile_error_delete">“%1$s” profili silinemedi</string>
     <string name="settings_profile_error_save_left">Geçerli ayarlar “%1$s” profiline kaydedilemedi, bu yüzden profil değiştirilmedi. Hiçbir şey değişmedi.</string>

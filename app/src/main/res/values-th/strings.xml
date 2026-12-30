@@ -96,7 +96,6 @@
     <string name="settings_profile_delete_title">ลบโปรไฟล์ไหม</string>
     <string name="settings_profile_delete_message">“%1$s”</string>
     <string name="settings_profile_error_load">โหลดโปรไฟล์ที่บันทึกไว้ไม่ได้</string>
-    <string name="settings_profile_error_create">บันทึกโปรไฟล์ “%1$s” ไม่ได้</string>
     <string name="settings_profile_error_rename">เปลี่ยนชื่อโปรไฟล์ “%1$s” ไม่ได้</string>
     <string name="settings_profile_error_delete">ลบโปรไฟล์ “%1$s” ไม่ได้</string>
     <string name="settings_profile_error_save_left">บันทึกการตั้งค่าปัจจุบันลงใน “%1$s” ไม่ได้ จึงไม่ได้สลับโปรไฟล์ ไม่มีสิ่งใดเปลี่ยนแปลง</string>

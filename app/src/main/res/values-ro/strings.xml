@@ -99,7 +99,6 @@
     <string name="settings_profile_delete_title">Ștergi profilul?</string>
     <string name="settings_profile_delete_message">„%1$s” va fi șters.</string>
     <string name="settings_profile_error_load">Profilurile salvate nu au putut fi încărcate</string>
-    <string name="settings_profile_error_create">Profilul „%1$s” nu a putut fi salvat</string>
     <string name="settings_profile_error_rename">Profilul „%1$s” nu a putut fi redenumit</string>
     <string name="settings_profile_error_delete">Profilul „%1$s” nu a putut fi șters</string>
     <string name="settings_profile_error_save_left">Setările actuale nu au putut fi salvate în „%1$s”, așa că profilul nu a fost schimbat. Nu s-a modificat nimic.</string>
